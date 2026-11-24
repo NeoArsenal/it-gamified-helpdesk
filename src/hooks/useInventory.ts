@@ -16,6 +16,9 @@ interface UseInventoryProps {
   onActivoRescatado?: () => void;
 }
 
+const isGuid = (val?: string): boolean =>
+  !!val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
 export function useInventory({ userId, onActivoRescatado }: UseInventoryProps = {}) {
   const [activos, setActivos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -228,7 +231,7 @@ export function useInventory({ userId, onActivoRescatado }: UseInventoryProps = 
         payload.responsable = responsable.trim();
         payload.estado = estado;
         payload.observaciones = observaciones.trim();
-        payload.tecnicoId = userId;
+        if (isGuid(userId)) payload.tecnicoId = userId;
         await updateActivo(editingActivo.id, payload);
         toast.success('Equipo actualizado exitosamente');
       } else {
@@ -256,11 +259,13 @@ export function useInventory({ userId, onActivoRescatado }: UseInventoryProps = 
   }) => {
     if (!assignActivo) return;
     try {
-      await updateActivo(assignActivo.id, {
+      const payload: any = {
         ...data,
         estado: 'OPERATIVO',
-        tecnicoId: userId,
-      });
+      };
+      if (isGuid(userId)) payload.tecnicoId = userId;
+
+      await updateActivo(assignActivo.id, payload);
       toast.success(`Equipo ${assignActivo.codigo} asignado exitosamente a ${data.sede}`);
       setIsAssignModalOpen(false);
       fetchActivos();
@@ -284,8 +289,11 @@ export function useInventory({ userId, onActivoRescatado }: UseInventoryProps = 
       const payload: any = {
         estado: data.nuevoEstado,
         observaciones: data.observaciones,
-        tecnicoId: userId,
       };
+
+      if (isGuid(userId)) {
+        payload.tecnicoId = userId;
+      }
 
       if (data.liberarCustodio) {
         payload.responsable = '';
@@ -341,12 +349,20 @@ export function useInventory({ userId, onActivoRescatado }: UseInventoryProps = 
   const handleConfirmarReparado = async ({ solucion, fechaSalida }: { solucion: string; fechaSalida: string }) => {
     if (!repairActivo) return;
     try {
-      await updateActivo(repairActivo.id, {
+      const payload: any = {
         estado: 'OPERATIVO',
-        tecnicoId: userId,
         observaciones: solucion,
-        fechaIntervencion: fechaSalida,
-      });
+      };
+
+      if (isGuid(userId)) {
+        payload.tecnicoId = userId;
+      }
+
+      if (fechaSalida) {
+        payload.fechaIntervencion = fechaSalida;
+      }
+
+      await updateActivo(repairActivo.id, payload);
       toast.success(`¡Equipo ${repairActivo.codigo} reparado y devuelto a operativo!`);
       setIsRepairModalOpen(false);
       setRepairActivo(null);

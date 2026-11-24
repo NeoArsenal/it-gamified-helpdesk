@@ -29,7 +29,10 @@ export const updateActivo = async (id: string, data: Partial<Activo> | any): Pro
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Error al actualizar activo');
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Error al actualizar activo (${res.status})`);
+  }
   return res.json();
 };
 
