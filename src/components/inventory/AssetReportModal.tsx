@@ -51,11 +51,11 @@ export function AssetReportModal({
   // Filtrado de Activos para el reporte
   const filteredReportActivos = useMemo(() => {
     return activos.filter((a) => {
-      // Filtro por Tipo de equipo
+      // Filtro por Tipo de equipo (coincidencia exacta)
       if (filterTipo !== 'TODOS') {
-        const t = (a.tipo || '').toLowerCase();
-        const f = filterTipo.toLowerCase();
-        if (!t.includes(f) && !f.includes(t)) return false;
+        const t = (a.tipo || '').trim().toLowerCase();
+        const f = filterTipo.trim().toLowerCase();
+        if (t !== f) return false;
       }
 
       // Filtro por Sede
