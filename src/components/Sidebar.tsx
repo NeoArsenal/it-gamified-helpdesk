@@ -14,7 +14,7 @@ interface SidebarProps {
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'tickets', label: 'Tickets', icon: Ticket },
-  { id: 'network', label: 'Equipos y Red', icon: Network },
+  { id: 'network', label: 'Ubicaciones y Red', icon: Network },
   { id: 'knowledge', label: 'Guías y Manuales', icon: BookOpen },
   { id: 'academy', label: 'Academia TI', icon: GraduationCap },
   { id: 'inventory', label: 'Inventario IT', icon: Box },

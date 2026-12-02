@@ -9,7 +9,7 @@ import { UsersSkeleton } from '@/components/ui/Skeleton';
 const MODULOS_DISPONIBLES = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'tickets', label: 'Tickets' },
-  { id: 'network', label: 'Equipos y Red' },
+  { id: 'network', label: 'Ubicaciones y Red' },
   { id: 'knowledge', label: 'Guías y Manuales' },
   { id: 'academy', label: 'Academia TI' },
   { id: 'inventory', label: 'Inventario IT' },

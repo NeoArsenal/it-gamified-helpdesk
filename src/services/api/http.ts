@@ -283,13 +283,14 @@ export const invalidateCacheForMutation = (url: string) => {
     return;
   }
 
-  // 5. Módulo de Ubicaciones, Sedes y Usuarios
-  if (norm.includes('/usuario') || norm.includes('/user') || norm.includes('/sede') || norm.includes('/location') || norm.includes('/ubicacion')) {
+  // 5. Módulo de Ubicaciones, Sedes, Sesiones y Usuarios
+  if (norm.includes('/usuario') || norm.includes('/user') || norm.includes('/sede') || norm.includes('/location') || norm.includes('/ubicacion') || norm.includes('/sesion')) {
     clearApiCache('/usuario');
     clearApiCache('/user');
     clearApiCache('/sede');
     clearApiCache('/location');
     clearApiCache('/ubicacion');
+    clearApiCache('/sesion');
     clearApiCache('/analytic');
     return;
   }

@@ -1,5 +1,5 @@
 import { BASE_URL, apiClientFetch as fetch, safeJsonResponse } from './http';
-import { Ubicacion, CreateUbicacionDTO } from '@/types';
+import { Ubicacion, CreateUbicacionDTO, UpdateUbicacionDTO } from '@/types';
 
 export const getUbicacionesSedes = async (): Promise<string[]> => {
   const res = await fetch(`${BASE_URL}/ubicaciones/sedes`);
@@ -32,6 +32,16 @@ export const crearUbicacion = async (data: CreateUbicacionDTO): Promise<Ubicacio
     body: JSON.stringify(data),
   });
   if (!res.ok) throw new Error('Error al crear ubicacion');
+  return res.json();
+};
+
+export const actualizarUbicacion = async (id: string, data: UpdateUbicacionDTO): Promise<Ubicacion> => {
+  const res = await fetch(`${BASE_URL}/ubicaciones/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error('Error al actualizar ubicacion');
   return res.json();
 };
 

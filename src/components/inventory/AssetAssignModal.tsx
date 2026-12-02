@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { MapPin, Building2, User, X, Check, ArrowRight, FileText } from 'lucide-react';
+import { MapPin, Building2, User, X, Check, FileText, Globe, Layers } from 'lucide-react';
 import { getUbicacionesDepartamentos } from '@/services/api';
 
 interface AssetAssignModalProps {
@@ -9,15 +9,21 @@ interface AssetAssignModalProps {
   sedesList: string[];
   onGuardarAsignacion: (data: {
     sede: string;
+    local?: string;
     departamento: string;
     ubicacion: string;
     responsable: string;
+    ipPrincipal?: string;
+    ipSecundaria?: string;
   }) => Promise<void>;
   onGenerarCargo?: (activo: any, data: {
     sede: string;
+    local?: string;
     departamento: string;
     ubicacion: string;
     responsable: string;
+    ipPrincipal?: string;
+    ipSecundaria?: string;
   }) => void;
 }
 
@@ -30,18 +36,24 @@ export function AssetAssignModal({
   onGenerarCargo,
 }: AssetAssignModalProps) {
   const [sede, setSede] = useState('');
+  const [local, setLocal] = useState('');
   const [departamento, setDepartamento] = useState('');
   const [ubicacion, setUbicacion] = useState('');
   const [responsable, setResponsable] = useState('');
+  const [ipPrincipal, setIpPrincipal] = useState('');
+  const [ipSecundaria, setIpSecundaria] = useState('');
   const [departamentosList, setDepartamentosList] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (activo) {
       setSede(activo.sede || '');
+      setLocal(activo.local || '');
       setDepartamento(activo.departamento || '');
       setUbicacion(activo.ubicacion || '');
       setResponsable(activo.responsable || '');
+      setIpPrincipal(activo.ipPrincipal || '');
+      setIpSecundaria(activo.ipSecundaria || '');
     }
   }, [activo]);
 
@@ -57,6 +69,16 @@ export function AssetAssignModal({
 
   if (!isOpen || !activo) return null;
 
+  const buildPayload = () => ({
+    sede,
+    local: local.trim() || 'Principal',
+    departamento: departamento.trim(),
+    ubicacion: ubicacion.trim(),
+    responsable: responsable.trim(),
+    ipPrincipal: ipPrincipal.trim(),
+    ipSecundaria: ipSecundaria.trim(),
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!sede) {
@@ -65,12 +87,7 @@ export function AssetAssignModal({
     }
     setIsSaving(true);
     try {
-      await onGuardarAsignacion({
-        sede,
-        departamento: departamento.trim(),
-        ubicacion: ubicacion.trim(),
-        responsable: responsable.trim(),
-      });
+      await onGuardarAsignacion(buildPayload());
       onClose();
     } finally {
       setIsSaving(false);
@@ -106,7 +123,7 @@ export function AssetAssignModal({
         </div>
 
         {/* Formulario */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 overflow-y-auto max-h-[78vh]">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1">
@@ -130,7 +147,23 @@ export function AssetAssignModal({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1">
-                <Building2 className="w-3.5 h-3.5 text-blue-500" /> Departamento
+                <Layers className="w-3.5 h-3.5 text-amber-500" /> Local / Edificio
+              </label>
+              <input
+                type="text"
+                maxLength={80}
+                value={local}
+                onChange={(e) => setLocal(e.target.value)}
+                placeholder="Ej: Clínica SI, Casona, Carrión..."
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1">
+                <Building2 className="w-3.5 h-3.5 text-emerald-500" /> Área / Departamento
               </label>
               {departamentosList.length > 0 ? (
                 <select
@@ -138,7 +171,7 @@ export function AssetAssignModal({
                   onChange={(e) => setDepartamento(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all cursor-pointer"
                 >
-                  <option value="">Seleccionar Departamento...</option>
+                  <option value="">Seleccionar Área...</option>
                   {departamentosList.map((d) => (
                     <option key={d} value={d}>{d}</option>
                   ))}
@@ -149,25 +182,54 @@ export function AssetAssignModal({
                   maxLength={80}
                   value={departamento}
                   onChange={(e) => setDepartamento(e.target.value)}
-                  placeholder="Ej: Rayos X, Admisión..."
+                  placeholder="Ej: Admisión, Laboratorio, Caja..."
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
                 />
               )}
             </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Estación / Puesto / Consultorio
+              </label>
+              <input
+                type="text"
+                maxLength={120}
+                value={ubicacion}
+                onChange={(e) => setUbicacion(e.target.value)}
+                placeholder="Ej: Admisión Ambulatoria, Cons. 304"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Ubicación Específica / Consultorio / Piso
-            </label>
-            <input
-              type="text"
-              maxLength={120}
-              value={ubicacion}
-              onChange={(e) => setUbicacion(e.target.value)}
-              placeholder="Ej: Piso 3, Consultorio 304, Mostrador 1"
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1">
+                <Globe className="w-3.5 h-3.5 text-indigo-500" /> IP Principal
+              </label>
+              <input
+                type="text"
+                maxLength={45}
+                value={ipPrincipal}
+                onChange={(e) => setIpPrincipal(e.target.value)}
+                placeholder="Ej: 10.0.0.17"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-mono font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1">
+                <Globe className="w-3.5 h-3.5 text-slate-400" /> IP Secundaria (Opcional)
+              </label>
+              <input
+                type="text"
+                maxLength={45}
+                value={ipSecundaria}
+                onChange={(e) => setIpSecundaria(e.target.value)}
+                placeholder="Ej: 192.168.1.6"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-mono font-bold text-slate-800 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+              />
+            </div>
           </div>
 
           <div>
@@ -211,12 +273,7 @@ export function AssetAssignModal({
                   }
                   setIsSaving(true);
                   try {
-                    const payload = {
-                      sede,
-                      departamento: departamento.trim(),
-                      ubicacion: ubicacion.trim(),
-                      responsable: responsable.trim(),
-                    };
+                    const payload = buildPayload();
                     await onGuardarAsignacion(payload);
                     onClose();
                     onGenerarCargo(activo, payload);

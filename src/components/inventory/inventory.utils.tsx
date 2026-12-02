@@ -1,17 +1,20 @@
 import React from 'react';
 import { 
   Laptop, Monitor, Printer as PrinterIcon, Cpu, 
-  HardDrive, Network, Smartphone 
+  HardDrive, Network, Smartphone, MonitorSmartphone, MemoryStick
 } from 'lucide-react';
 
 export const getDeviceIcon = (tipoEquipo: string) => {
   const t = (tipoEquipo || '').toLowerCase();
-  if (t.includes('laptop') || t.includes('portátil')) return <Laptop className="w-4 h-4 text-indigo-500" />;
-  if (t.includes('impresora') || t.includes('térmica')) return <PrinterIcon className="w-4 h-4 text-emerald-500" />;
+  if (t.includes('laptop') || t.includes('portátil') || t.includes('notebook')) return <Laptop className="w-4 h-4 text-indigo-500" />;
+  if (t.includes('all-in-one') || t.includes('all in one') || t.includes('onlyone') || t.includes('only one') || t.includes('aio')) return <MonitorSmartphone className="w-4 h-4 text-sky-600" />;
+  if (t.includes('ncomputing') || t.includes('thin client') || t.includes('terminal')) return <Network className="w-4 h-4 text-violet-600" />;
+  if (t.includes('impresora') || t.includes('térmica') || t.includes('termica') || t.includes('matricial') || t.includes('multifunc')) return <PrinterIcon className="w-4 h-4 text-emerald-500" />;
   if (t.includes('monitor') || t.includes('pantalla')) return <Monitor className="w-4 h-4 text-blue-500" />;
-  if (t.includes('switch') || t.includes('router') || t.includes('red')) return <Network className="w-4 h-4 text-purple-500" />;
-  if (t.includes('servidor')) return <HardDrive className="w-4 h-4 text-amber-500" />;
-  if (t.includes('pos') || t.includes('celular')) return <Smartphone className="w-4 h-4 text-teal-500" />;
+  if (t.includes('switch') || t.includes('router') || t.includes('red') || t.includes('access point')) return <Network className="w-4 h-4 text-purple-500" />;
+  if (t.includes('servidor') || t.includes('disco')) return <HardDrive className="w-4 h-4 text-amber-500" />;
+  if (t.includes('ram') || t.includes('memoria')) return <MemoryStick className="w-4 h-4 text-cyan-600" />;
+  if (t.includes('pos') || t.includes('celular') || t.includes('tablet')) return <Smartphone className="w-4 h-4 text-teal-500" />;
   return <Cpu className="w-4 h-4 text-slate-500" />;
 };
 

@@ -69,7 +69,7 @@ export function useInventory({ userId, onActivoRescatado }: UseInventoryProps = 
 
   // Catálogos dinámicos
   const [tiposDisponibles, setTiposDisponibles] = useState<string[]>([
-    'PC', 'Laptop', 'Impresora', 'Monitor', 'Servidor', 'Switch / Router', 'POS', 'Otro',
+    'PC', 'Laptop', 'All-in-One', 'NComputing', 'Impresora', 'Impresora Térmica', 'Impresora Matricial', 'Monitor', 'Servidor', 'Switch / Router', 'POS', 'Otro',
   ]);
   const [sedesList, setSedesList] = useState<string[]>([]);
   const [departamentosList, setDepartamentosList] = useState<string[]>([]);
@@ -253,9 +253,12 @@ export function useInventory({ userId, onActivoRescatado }: UseInventoryProps = 
 
   const handleGuardarAsignacion = async (data: {
     sede: string;
+    local?: string;
     departamento: string;
     ubicacion: string;
     responsable: string;
+    ipPrincipal?: string;
+    ipSecundaria?: string;
   }) => {
     if (!assignActivo) return;
     try {

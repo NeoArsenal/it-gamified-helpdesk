@@ -5,6 +5,7 @@ export * from './assets.api';
 export * from './settings.api';
 export * from './gamification.api';
 export * from './network.api';
+export * from './sessions.api';
 export * from './academy.api';
 export * from './users.api';
 export * from './auth.api';

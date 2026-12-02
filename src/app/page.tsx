@@ -198,7 +198,7 @@ export default function Home() {
           )}
           {visitedViews.includes('network') && (
             <div className={activeView === 'network' ? 'block min-h-full' : 'hidden'}>
-              <NetworkView />
+              <NetworkView userId={user.id} />
             </div>
           )}
           {visitedViews.includes('knowledge') && (

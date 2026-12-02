@@ -343,11 +343,21 @@ export function AssetTable({
                         <div className="font-semibold text-slate-800 flex items-center gap-1">
                           <MapPin className="w-3 h-3 text-indigo-400" />
                           <span>{activo.sede}</span>
+                          {activo.local && activo.local !== 'Principal' && (
+                            <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200/80 px-1.5 py-0.2 rounded">
+                              {activo.local}
+                            </span>
+                          )}
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">
                           {activo.departamento || 'General'}
                           {activo.ubicacion ? ` · ${activo.ubicacion}` : ''}
                         </p>
+                        {activo.ipPrincipal && (
+                          <span className="inline-block mt-1 font-mono text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200/80 px-1.5 py-0.2 rounded">
+                            IP {activo.ipPrincipal}
+                          </span>
+                        )}
                       </div>
                     ) : (
                       <div>

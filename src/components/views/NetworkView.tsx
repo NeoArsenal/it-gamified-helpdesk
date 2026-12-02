@@ -1,483 +1,1210 @@
-import { Server, Wifi, Router, Activity, ShieldAlert, CheckCircle2, RotateCw, Network, X, Link, AlertTriangle, Plus } from 'lucide-react';
-import { useState, useEffect } from 'react';
-import { getDispositivosRed, getDireccionesIP, registrarNuevaIP, updateDispositivoRed, asignarIP, liberarIP, simularCaidaRed, restaurarDispositivoRed } from '@/services/api/api-client';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  MapPin, Layers, Building2, Monitor, KeyRound, Search, X, Plus,
+  ChevronRight, ChevronDown, Globe, Mail, Eye, EyeOff, Copy, Check,
+  Edit3, Package, RefreshCw, FolderTree, Table2, ShieldCheck, User
+} from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  getActivos, crearActivo, updateActivo,
+  getUbicaciones, crearUbicacion, eliminarUbicacion,
+  getSesiones, crearSesion, actualizarSesion, eliminarSesion,
+  getCatalogos,
+} from '@/services/api/api-client';
+import { EstacionSesion, Ubicacion } from '@/types';
 import { NetworkSkeleton } from '@/components/ui/Skeleton';
+import { getDeviceIcon, getEstadoBadge } from '@/components/inventory/inventory.utils';
+import { buildLocationTree, buildStationKey, StationNode } from '@/components/network/location-tree.utils';
+import { StationDetailPanel } from '@/components/network/StationDetailPanel';
+import { LocationFormModal } from '@/components/network/LocationFormModal';
+import { SessionFormModal } from '@/components/network/SessionFormModal';
+import { LinkAssetModal } from '@/components/network/LinkAssetModal';
+import { EditAssetNetworkModal } from '@/components/network/EditAssetNetworkModal';
 
 interface NetworkViewProps {
   userId?: string;
   onTicketResolved?: () => void;
 }
 
-export function NetworkView({ userId, onTicketResolved }: NetworkViewProps) {
-  const [devices, setDevices] = useState<any[]>([]);
-  const [ips, setIps] = useState<any[]>([]);
+const isGuid = (val?: string): boolean =>
+  !!val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
+export function NetworkView({ userId }: NetworkViewProps) {
+  const [activos, setActivos] = useState<any[]>([]);
+  const [ubicaciones, setUbicaciones] = useState<Ubicacion[]>([]);
+  const [sesiones, setSesiones] = useState<EstacionSesion[]>([]);
+  const [tiposCatalogo, setTiposCatalogo] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'mapa' | 'libres'>('mapa');
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Estados para modal de Asignar IP
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedIp, setSelectedIp] = useState<string | null>(null);
-  const [selectedDispositivoId, setSelectedDispositivoId] = useState<string>('');
+  // Navegación principal
+  const [viewMode, setViewMode] = useState<'ARBOL' | 'DIRECTORIO' | 'SESIONES'>('ARBOL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterSedeDir, setFilterSedeDir] = useState('TODAS');
+  const [filterTipoDir, setFilterTipoDir] = useState('TODOS');
 
-  // Estados para modal de Registrar IP
-  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
-  const [newIpForm, setNewIpForm] = useState({ ip: '', sede: '', area: '', vlan: '' });
+  // Estado del árbol de 4 niveles
+  const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
+  const [selectedStationKey, setSelectedStationKey] = useState<string | null>(null);
+  const [activeSubTab, setActiveSubTab] = useState<'EQUIPOS' | 'SESIONES'>('EQUIPOS');
 
-  const fetchData = async () => {
+  // Modales
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+  const [locationModalDefaults, setLocationModalDefaults] = useState<{
+    sede?: string; local?: string; departamento?: string;
+  }>({});
+  const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
+  const [editingSesion, setEditingSesion] = useState<EstacionSesion | null>(null);
+  const [isLinkAssetModalOpen, setIsLinkAssetModalOpen] = useState(false);
+  const [editingAssetNet, setEditingAssetNet] = useState<any | null>(null);
+
+  // Reveal passwords en Directorio de Sesiones
+  const [revealedPwd, setRevealedPwd] = useState<Record<string, boolean>>({});
+
+  const fetchAll = async (silent = false) => {
+    if (!silent) setIsRefreshing(true);
     try {
-      const [dData, iData] = await Promise.all([getDispositivosRed(), getDireccionesIP()]);
-      setDevices(dData);
-      setIps(iData);
+      const [actData, ubiData, sesData, catData] = await Promise.all([
+        getActivos().catch(() => []),
+        getUbicaciones().catch(() => []),
+        getSesiones().catch(() => []),
+        getCatalogos().catch(() => ({ categoriasActivos: [] })),
+      ]);
+      setActivos(Array.isArray(actData) ? actData : []);
+      setUbicaciones(Array.isArray(ubiData) ? ubiData : []);
+      setSesiones(Array.isArray(sesData) ? sesData : []);
+      if (catData?.categoriasActivos?.length) {
+        setTiposCatalogo(catData.categoriasActivos);
+      }
     } catch (err) {
-      console.error('Error fetching network data:', err);
+      console.error('Error loading ubicaciones & red:', err);
+      toast.error('No se pudo cargar la información de ubicaciones y equipos.');
     } finally {
       setLoading(false);
+      setIsRefreshing(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
+    fetchAll(true);
   }, []);
 
-  const handleReiniciarEquipo = async (id: string, estadoActual: string) => {
-    if (estadoActual === 'ONLINE') return;
-    
-    // Simular que está reiniciando
-    setDevices(prev => prev.map(d => d.id === id ? { ...d, estado: 'REINICIANDO' } : d));
-    
-    setTimeout(async () => {
-      try {
-        await restaurarDispositivoRed(id, userId || '');
-        if (onTicketResolved) {
-          onTicketResolved(); // Actualiza la barra lateral de XP
-        }
-        fetchData();
-      } catch (e) {
-        alert("Error al restaurar equipo");
-        fetchData();
+  // Construir árbol de 4 niveles sincronizado en tiempo real con Inventario IT
+  const { sedes, allStations, unassignedActivos } = useMemo(
+    () => buildLocationTree(ubicaciones, activos, sesiones),
+    [ubicaciones, activos, sesiones]
+  );
+
+  // Auto-expandir primera sede/local/área al cargar por primera vez
+  useEffect(() => {
+    if (sedes.length > 0 && Object.keys(expandedNodes).length === 0) {
+      const initial: Record<string, boolean> = {};
+      sedes.forEach((s) => {
+        initial[`sede:${s.key}`] = true;
+        s.locales.forEach((l) => {
+          initial[`local:${l.key}`] = true;
+          l.areas.slice(0, 3).forEach((a) => {
+            initial[`area:${a.key}`] = true;
+          });
+        });
+      });
+      setExpandedNodes(initial);
+      if (!selectedStationKey && allStations.length > 0) {
+        setSelectedStationKey(allStations[0].key);
       }
-    }, 1500);
-  };
-
-  const handleSimularCaida = async () => {
-    try {
-      await simularCaidaRed();
-      fetchData();
-    } catch (e) {
-      alert("Error al simular caída");
     }
-  };
+  }, [sedes, allStations, expandedNodes, selectedStationKey]);
 
-  const handleLiberarIp = async (ip: string) => {
-    if (!confirm(`¿Seguro que quieres liberar la IP ${ip}?`)) return;
-    try {
-      await liberarIP(ip);
-      fetchData();
-    } catch (e) {
-      alert("Error al liberar IP");
+  const selectedStation: StationNode | null = useMemo(() => {
+    if (!selectedStationKey) return null;
+    return allStations.find((st) => st.key === selectedStationKey) || null;
+  }, [allStations, selectedStationKey]);
+
+  // Sugerencias únicas para el modal de nueva ubicación
+  const existingSedes = useMemo(() => Array.from(new Set(sedes.map((s) => s.nombre))), [sedes]);
+  const existingLocales = useMemo(
+    () => Array.from(new Set(sedes.flatMap((s) => s.locales.map((l) => l.nombre)))),
+    [sedes]
+  );
+  const existingAreas = useMemo(
+    () => Array.from(new Set(sedes.flatMap((s) => s.locales.flatMap((l) => l.areas.map((a) => a.nombre))))),
+    [sedes]
+  );
+
+  // Filtrado del árbol por Omnibox Search
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const filteredTree = useMemo(() => {
+    if (!normalizedQuery) return sedes;
+    return sedes
+      .map((sede) => {
+        const sedeMatch = sede.nombre.toLowerCase().includes(normalizedQuery);
+        const locales = sede.locales
+          .map((local) => {
+            const localMatch = local.nombre.toLowerCase().includes(normalizedQuery);
+            const areas = local.areas
+              .map((area) => {
+                const areaMatch = area.nombre.toLowerCase().includes(normalizedQuery);
+                const estaciones = area.estaciones.filter((st) => {
+                  if (sedeMatch || localMatch || areaMatch) return true;
+                  if (
+                    st.estacion.toLowerCase().includes(normalizedQuery) ||
+                    (st.codigoEstacion || '').toLowerCase().includes(normalizedQuery)
+                  ) {
+                    return true;
+                  }
+                  const hasMatchingAsset = st.activos.some((a) =>
+                    [a.codigo, a.tipo, a.marca, a.modelo, a.numeroSerie, a.ipPrincipal, a.ipSecundaria, a.responsable]
+                      .some((v) => (v || '').toLowerCase().includes(normalizedQuery))
+                  );
+                  if (hasMatchingAsset) return true;
+                  const hasMatchingSession = st.sesiones.some((s) =>
+                    [s.personaNombre, s.usuarioSistema, s.correo, s.ipAsignada, s.anexo]
+                      .some((v) => (v || '').toLowerCase().includes(normalizedQuery))
+                  );
+                  return hasMatchingSession;
+                });
+                if (estaciones.length === 0) return null;
+                return {
+                  ...area,
+                  estaciones,
+                  totalEquipos: estaciones.reduce((sum, st) => sum + st.activos.length, 0),
+                  totalSesiones: estaciones.reduce((sum, st) => sum + st.sesiones.length, 0),
+                };
+              })
+              .filter(Boolean) as typeof local.areas;
+            if (areas.length === 0) return null;
+            return {
+              ...local,
+              areas,
+              totalEquipos: areas.reduce((sum, a) => sum + a.totalEquipos, 0),
+              totalSesiones: areas.reduce((sum, a) => sum + a.totalSesiones, 0),
+            };
+          })
+          .filter(Boolean) as typeof sede.locales;
+        if (locales.length === 0) return null;
+        return {
+          ...sede,
+          locales,
+          totalEquipos: locales.reduce((sum, l) => sum + l.totalEquipos, 0),
+          totalSesiones: locales.reduce((sum, l) => sum + l.totalSesiones, 0),
+        };
+      })
+      .filter(Boolean) as typeof sedes;
+  }, [sedes, normalizedQuery]);
+
+  // Directorio completo de equipos (sincronizado con Inventario + correos de sesiones de su estación)
+  const sessionsByStationKey = useMemo(() => {
+    const map = new Map<string, EstacionSesion[]>();
+    for (const s of sesiones) {
+      const k = buildStationKey(
+        s.sede || 'Sin Sede',
+        s.local || 'Principal',
+        s.departamento || 'General',
+        s.estacion || 'Estación General'
+      );
+      if (!map.has(k)) map.set(k, []);
+      map.get(k)!.push(s);
     }
+    return map;
+  }, [sesiones]);
+
+  const directoryActivos = useMemo(() => {
+    return activos.filter((a) => {
+      if (filterSedeDir !== 'TODAS' && (a.sede || '').toLowerCase() !== filterSedeDir.toLowerCase()) {
+        return false;
+      }
+      if (filterTipoDir !== 'TODOS' && (a.tipo || '').trim().toLowerCase() !== filterTipoDir.trim().toLowerCase()) {
+        return false;
+      }
+      if (!normalizedQuery) return true;
+      const stKey = a.sede
+        ? buildStationKey(a.sede, a.local || 'Principal', a.departamento || 'General', a.ubicacionTexto || a.ubicacion || a.departamento || 'General')
+        : '';
+      const stSessions = stKey ? sessionsByStationKey.get(stKey) || [] : [];
+      const matchSession = stSessions.some((s) =>
+        [s.personaNombre, s.correo, s.usuarioSistema, s.ipAsignada].some((v) =>
+          (v || '').toLowerCase().includes(normalizedQuery)
+        )
+      );
+      return (
+        matchSession ||
+        [
+          a.codigo, a.tipo, a.marca, a.modelo, a.numeroSerie,
+          a.sede, a.local, a.departamento, a.ubicacionTexto, a.ubicacion,
+          a.ipPrincipal, a.ipSecundaria, a.responsable, a.observaciones,
+        ].some((v) => (v || '').toLowerCase().includes(normalizedQuery))
+      );
+    });
+  }, [activos, filterSedeDir, filterTipoDir, normalizedQuery, sessionsByStationKey]);
+
+  // Directorio completo de sesiones
+  const directorySesiones = useMemo(() => {
+    return sesiones.filter((s) => {
+      if (filterSedeDir !== 'TODAS' && (s.sede || '').toLowerCase() !== filterSedeDir.toLowerCase()) {
+        return false;
+      }
+      if (!normalizedQuery) return true;
+      return [
+        s.personaNombre, s.usuarioSistema, s.correo, s.ipAsignada, s.anexo,
+        s.sede, s.local, s.departamento, s.estacion, s.observaciones,
+        s.activo?.codigo, s.activo?.tipo,
+      ].some((v) => (v || '').toLowerCase().includes(normalizedQuery));
+    });
+  }, [sesiones, filterSedeDir, normalizedQuery]);
+
+  // KPIs
+  const totalConIp = useMemo(() => activos.filter((a) => !!a.ipPrincipal).length, [activos]);
+  const tiposEnActivos = useMemo(
+    () => Array.from(new Set(activos.map((a) => a.tipo).filter(Boolean))).sort(),
+    [activos]
+  );
+
+  // Handlers CRUD
+  const toggleNode = (nodeId: string) => {
+    setExpandedNodes((prev) => ({ ...prev, [nodeId]: !prev[nodeId] }));
   };
 
-  const handleAbrirModalAsignar = (ip: string) => {
-    setSelectedIp(ip);
-    setSelectedDispositivoId('');
-    setIsModalOpen(true);
+  const handleExpandCollapseAll = (expand: boolean) => {
+    const next: Record<string, boolean> = {};
+    sedes.forEach((s) => {
+      next[`sede:${s.key}`] = expand;
+      s.locales.forEach((l) => {
+        next[`local:${l.key}`] = expand;
+        l.areas.forEach((a) => {
+          next[`area:${a.key}`] = expand;
+        });
+      });
+    });
+    setExpandedNodes(next);
   };
 
-  const handleAsignarIpSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedIp || !selectedDispositivoId) return;
-
+  const handleCrearUbicacion = async (data: {
+    sede: string; local: string; departamento: string; area: string; codigoEstacion?: string;
+  }) => {
     try {
-      await asignarIP(selectedIp, selectedDispositivoId);
-      setIsModalOpen(false);
-      fetchData();
-    } catch (err) {
-      alert("Error al asignar IP");
-    }
-  };
-
-  const handleRegisterIpSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newIpForm.ip) return;
-    try {
-      await registrarNuevaIP(newIpForm);
-      setIsRegisterModalOpen(false);
-      setNewIpForm({ ip: '', sede: '', area: '', vlan: '' });
-      fetchData();
+      await crearUbicacion(data);
+      const newKey = buildStationKey(data.sede, data.local, data.departamento, data.area);
+      toast.success(`Estación "${data.area}" creada en ${data.sede} › ${data.local}`);
+      await fetchAll(true);
+      setSelectedStationKey(newKey);
+      setExpandedNodes((prev) => ({
+        ...prev,
+        [`sede:${data.sede.toLowerCase()}`]: true,
+        [`local:${data.sede.toLowerCase()}::${data.local.toLowerCase()}`]: true,
+        [`area:${data.sede.toLowerCase()}::${data.local.toLowerCase()}::${data.departamento.toLowerCase()}`]: true,
+      }));
     } catch (err: any) {
-      alert(err.message || "Error al registrar IP");
+      toast.error(err?.message || 'Error al crear la ubicación');
+      throw err;
     }
   };
 
-  const getDeviceIcon = (type: string, isRebooting: boolean) => {
-    if (isRebooting) return <RotateCw className="w-5 h-5 animate-spin text-amber-500" />;
-    if (type === 'SWITCH') return <Server className="w-5 h-5" />;
-    if (type === 'ROUTER') return <Router className="w-5 h-5" />;
-    return <Wifi className="w-5 h-5" />;
+  const handleEliminarUbicacion = async (ubicacionId: string) => {
+    if (!confirm('¿Eliminar esta estación del árbol de ubicaciones?')) return;
+    try {
+      await eliminarUbicacion(ubicacionId);
+      toast.success('Estación eliminada');
+      setSelectedStationKey(null);
+      fetchAll(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'No se pudo eliminar la estación');
+    }
   };
 
-  const getStatusBadge = (status: string) => {
-    if (status === 'ONLINE') return <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200"><CheckCircle2 className="w-3 h-3" /> ONLINE</span>;
-    if (status === 'WARNING') return <span className="flex items-center gap-1 text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded-md border border-amber-200"><Activity className="w-3 h-3 animate-pulse" /> WARNING</span>;
-    if (status === 'REINICIANDO') return <span className="flex items-center gap-1 text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded-md border border-amber-200"><RotateCw className="w-3 h-3 animate-spin" /> REINICIANDO</span>;
-    return <span className="flex items-center gap-1 text-[10px] font-bold text-red-600 bg-red-50 px-2 py-1 rounded-md border border-red-200"><ShieldAlert className="w-3 h-3 animate-bounce" /> OFFLINE</span>;
+  const handleLinkExistingAsset = async (
+    activoId: string,
+    data: {
+      sede: string; local: string; departamento: string; ubicacion: string;
+      ipPrincipal: string; ipSecundaria: string; responsable?: string;
+    }
+  ) => {
+    try {
+      const payload: any = {
+        sede: data.sede,
+        local: data.local,
+        departamento: data.departamento,
+        ubicacion: data.ubicacion,
+        ipPrincipal: data.ipPrincipal,
+        ipSecundaria: data.ipSecundaria,
+        estado: 'OPERATIVO',
+      };
+      if (data.responsable !== undefined) payload.responsable = data.responsable;
+      if (isGuid(userId)) payload.tecnicoId = userId;
+
+      await updateActivo(activoId, payload);
+      toast.success('Equipo vinculado a la estación y sincronizado con Inventario IT');
+      await fetchAll(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'Error al vincular equipo');
+      throw err;
+    }
+  };
+
+  const handleCreateNewAssetHere = async (data: any) => {
+    try {
+      const payload: any = { ...data };
+      if (isGuid(userId)) payload.registradoPorId = userId;
+      await crearActivo(payload);
+      toast.success(`Equipo ${data.codigo} registrado en Inventario IT y asignado a esta estación`);
+      await fetchAll(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'Error al crear equipo en inventario');
+      throw err;
+    }
+  };
+
+  const handleEditarEquipoRed = async (activoId: string, data: any) => {
+    try {
+      const payload: any = { ...data };
+      if (isGuid(userId)) payload.tecnicoId = userId;
+      await updateActivo(activoId, payload);
+      toast.success('Datos de red y ubicación actualizados en Inventario IT');
+      await fetchAll(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'Error al actualizar el equipo');
+      throw err;
+    }
+  };
+
+  const handleDesvincularEquipo = async (activo: any) => {
+    if (!confirm(`¿Retirar el equipo ${activo.codigo} de esta estación y devolverlo a Almacén TI?`)) return;
+    try {
+      const payload: any = {
+        sede: '',
+        local: '',
+        departamento: '',
+        ubicacion: '',
+        estado: 'DISPONIBLE',
+      };
+      if (isGuid(userId)) payload.tecnicoId = userId;
+      await updateActivo(activo.id, payload);
+      toast.info(`Equipo ${activo.codigo} devuelto a Almacén TI`);
+      fetchAll(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'Error al desvincular equipo');
+    }
+  };
+
+  const handleGuardarSesion = async (data: any) => {
+    try {
+      if (editingSesion) {
+        await actualizarSesion(editingSesion.id, data);
+        toast.success(`Sesión de ${data.personaNombre} actualizada`);
+      } else {
+        await crearSesion(data);
+        toast.success(`Sesión de ${data.personaNombre} registrada`);
+      }
+      setEditingSesion(null);
+      await fetchAll(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'Error al guardar la sesión');
+      throw err;
+    }
+  };
+
+  const handleEliminarSesion = async (sesion: EstacionSesion) => {
+    if (!confirm(`¿Eliminar la sesión de "${sesion.personaNombre}"?`)) return;
+    try {
+      await eliminarSesion(sesion.id);
+      toast.success('Sesión eliminada');
+      fetchAll(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'Error al eliminar la sesión');
+    }
+  };
+
+  const jumpToStation = (sede: string, local: string, depto: string, estacion: string, tab: 'EQUIPOS' | 'SESIONES') => {
+    const key = buildStationKey(sede, local || 'Principal', depto || 'General', estacion || depto || 'General');
+    setSelectedStationKey(key);
+    setActiveSubTab(tab);
+    setViewMode('ARBOL');
+    setExpandedNodes((prev) => ({
+      ...prev,
+      [`sede:${sede.trim().toLowerCase()}`]: true,
+      [`local:${sede.trim().toLowerCase()}::${(local || 'Principal').trim().toLowerCase()}`]: true,
+      [`area:${sede.trim().toLowerCase()}::${(local || 'Principal').trim().toLowerCase()}::${(depto || 'General').trim().toLowerCase()}`]: true,
+    }));
+  };
+
+  const copyText = (val: string, label: string) => {
+    navigator.clipboard?.writeText(val);
+    toast.success(`${label} copiado`, { duration: 1500 });
   };
 
   if (loading) {
     return <NetworkSkeleton />;
   }
 
-  // Agrupación de IPs por Sede y Área
-  const groupedIps: { [sede: string]: { [area: string]: any[] } } = {};
-  ips.forEach(ip => {
-    // Para no ensuciar el mapa, solo mostramos IPs que tengan Sede (algunas viejas podrían no tener)
-    // Opcionalmente: mostramos "Sede Desconocida"
-    const sede = ip.sede || 'Sin Sede';
-    const area = ip.area || 'Sin Área';
-    
-    if (!groupedIps[sede]) groupedIps[sede] = {};
-    if (!groupedIps[sede][area]) groupedIps[sede][area] = [];
-    
-    groupedIps[sede][area].push(ip);
-  });
-
-  const ipsLibres = ips.filter(ip => ip.estado === 'LIBRE');
-
   return (
-    <div className="p-8 space-y-8 animate-in fade-in duration-500">
-      <div className="flex justify-between items-start">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <Network className="w-6 h-6 text-blue-600" /> Infraestructura de Red
-          </h1>
-          <p className="text-slate-500 text-sm mt-1">Monitoreo activo de equipos críticos y gestión de inventario IP (IPAM).</p>
+    <div className="space-y-5 max-w-[1600px] mx-auto pb-8">
+      {/* 1. CABECERA Y ACCIONES PRINCIPALES */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200/80 flex items-center justify-center text-indigo-600 shadow-2xs shrink-0">
+            <FolderTree className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+              Ubicaciones, Equipos y Sesiones
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500">
+              Mapa jerárquico de sedes, locales, áreas y estaciones sincronizado en vivo con <strong>Inventario IT</strong> (IPs, usuarios, correos y credenciales).
+            </p>
+          </div>
         </div>
-        
-        <button 
-          onClick={handleSimularCaida}
-          className="flex items-center gap-2 bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-all hover:scale-105"
-        >
-          <AlertTriangle className="w-4 h-4 text-amber-500" /> Simular Caída Aleatoria
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => fetchAll(false)}
+            disabled={isRefreshing}
+            className="px-3 py-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 flex items-center gap-1.5 shadow-2xs cursor-pointer transition-all"
+            title="Sincronizar con Inventario IT"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-indigo-500 ${isRefreshing ? 'animate-spin' : ''}`} />
+            <span>Sincronizar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setLocationModalDefaults({
+                sede: selectedStation?.sede || '',
+                local: selectedStation?.local || '',
+                departamento: selectedStation?.departamento || '',
+              });
+              setIsLocationModalOpen(true);
+            }}
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-md shadow-indigo-600/20 active:scale-95 transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Nueva Estación / Ubicación</span>
+          </button>
+        </div>
       </div>
 
-      {/* Dispositivos (Tarjetas) */}
-      <h2 className="text-lg font-bold text-slate-700 border-b border-slate-200 pb-2">Panel de Monitoreo de Equipos</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {devices.map((dev) => {
-          const isRebooting = dev.estado === 'REINICIANDO';
-          const isOffline = dev.estado === 'OFFLINE' || dev.estado === 'WARNING';
-          
-          return (
-            <div key={dev.id} className={`bg-white p-5 rounded-xl border \${isOffline ? 'border-red-200 shadow-red-100' : 'border-slate-200'} shadow-sm flex flex-col justify-between hover:shadow-lg hover:-translate-y-1 transition-all duration-300 relative overflow-hidden group`}>
-              
-              <div className="flex justify-between items-start mb-4 relative z-10">
-                <div className={`p-2 rounded-lg ${isOffline ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600'}`}>
-                  {getDeviceIcon(dev.tipo, isRebooting)}
-                </div>
-                {getStatusBadge(dev.estado)}
-              </div>
-              
-              <div className="relative z-10">
-                <p className="font-bold text-slate-800 text-sm truncate group-hover:text-blue-700 transition-colors" title={dev.nombre}>{dev.nombre}</p>
-                <div className="flex items-center justify-between mt-2 mb-4">
-                  <span className="text-xs font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{dev.ipAdministracion || 'Sin IP'}</span>
-                  <span className="text-[10px] text-slate-400 bg-white border border-slate-200 px-1.5 py-0.5 rounded-full">{dev.ubicacion}</span>
-                </div>
-                
-                {isOffline && !isRebooting && (
-                  <button 
-                    onClick={() => handleReiniciarEquipo(dev.id, dev.estado)}
-                    className="w-full py-2 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1 active:scale-95 shadow-sm"
-                  >
-                    <RotateCw className="w-3 h-3" /> Restaurar y Ganar XP
-                  </button>
-                )}
-                {!isOffline && (
-                  <button className="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-500 text-xs font-bold rounded-lg transition-colors flex items-center justify-center gap-1 border border-slate-200 active:scale-95">
-                    <Activity className="w-3 h-3" /> Hacer Ping
-                  </button>
-                )}
+      {/* 2. BARRA DE KPIS */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <MapPin className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Estaciones</p>
+            <p className="text-xl font-black text-slate-900 leading-tight">{allStations.length}</p>
+            <p className="text-[11px] text-slate-500">{sedes.length} sedes · {existingLocales.length} locales</p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <Monitor className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Equipos Ubicados</p>
+            <p className="text-xl font-black text-slate-900 leading-tight">{activos.length - unassignedActivos.length}</p>
+            <p className="text-[11px] text-slate-500">{unassignedActivos.length} en Almacén TI</p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <Globe className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Equipos con IP</p>
+            <p className="text-xl font-black text-slate-900 leading-tight">{totalConIp}</p>
+            <p className="text-[11px] text-slate-500">de {activos.length} activos totales</p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+            <KeyRound className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Sesiones / Cuentas</p>
+            <p className="text-xl font-black text-slate-900 leading-tight">{sesiones.length}</p>
+            <p className="text-[11px] text-slate-500">Correos y accesos cifrados</p>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. BARRA DE BÚSQUEDA GLOBAL + PESTAÑAS DE VISTA */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-3 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        {/* Tabs */}
+        <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl shrink-0 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setViewMode('ARBOL')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              viewMode === 'ARBOL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <FolderTree className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Árbol de Ubicaciones</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('DIRECTORIO')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              viewMode === 'DIRECTORIO' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Table2 className="w-3.5 h-3.5 text-blue-600" />
+            <span>Directorio Completo ({activos.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('SESIONES')}
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+              viewMode === 'SESIONES' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <KeyRound className="w-3.5 h-3.5 text-violet-600" />
+            <span>Sesiones y Claves ({sesiones.length})</span>
+          </button>
+        </div>
+
+        {/* Omnibox Search */}
+        <div className="relative flex-1 max-w-xl">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar IP (10.0.0.17), correo, persona, usuario, código, NComputing, All-in-One, estación..."
+            className="w-full pl-9.5 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 outline-none transition-all"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ===================================================================== */}
+      {/* VISTA 1: ÁRBOL DE 4 NIVELES + DETALLE DE ESTACIÓN (EQUIPOS / SESIONES) */}
+      {/* ===================================================================== */}
+      {viewMode === 'ARBOL' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Panel Izquierdo: Árbol Jerárquico de 4 Niveles */}
+          <div className="lg:col-span-5 xl:col-span-4 bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col">
+            <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/90 flex items-center justify-between gap-2">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-600">
+                Sede › Local › Área › Estación
+              </span>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => handleExpandCollapseAll(true)}
+                  className="px-2 py-1 text-indigo-600 hover:bg-indigo-50 rounded-lg cursor-pointer"
+                >
+                  Expandir
+                </button>
+                <span className="text-slate-300">|</span>
+                <button
+                  type="button"
+                  onClick={() => handleExpandCollapseAll(false)}
+                  className="px-2 py-1 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  Contraer
+                </button>
               </div>
             </div>
-          )
-        })}
-      </div>
 
-      {/* Gestión de IPs */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-        {/* Header Tabs */}
-        <div className="p-0 border-b border-slate-100 bg-slate-50 flex items-end">
-          <div className="flex px-4 pt-4 gap-2">
-            <button
-              onClick={() => setActiveTab('mapa')}
-              className={`px-4 py-2 font-bold text-sm rounded-t-lg transition-colors border-b-2 ${
-                activeTab === 'mapa' ? 'text-blue-700 bg-white border-blue-600 shadow-[0_-2px_0_0_rgba(255,255,255,1)]' : 'text-slate-500 hover:bg-slate-100 border-transparent'
-              }`}
-            >
-              Mapa de Red (Sedes)
-            </button>
-            <button
-              onClick={() => setActiveTab('libres')}
-              className={`px-4 py-2 font-bold text-sm rounded-t-lg transition-colors border-b-2 flex items-center gap-2 ${
-                activeTab === 'libres' ? 'text-blue-700 bg-white border-blue-600 shadow-[0_-2px_0_0_rgba(255,255,255,1)]' : 'text-slate-500 hover:bg-slate-100 border-transparent'
-              }`}
-            >
-              IPs Disponibles
-              <span className="bg-blue-100 text-blue-700 py-0.5 px-2 rounded-full text-xs">{ipsLibres.length}</span>
-            </button>
-          </div>
-          
-          <div className="ml-auto p-4 flex items-center gap-4">
-             <button
-               onClick={() => setIsRegisterModalOpen(true)}
-               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded-md text-xs shadow-sm transition-colors flex items-center gap-1"
-             >
-               <Plus className="w-4 h-4" /> Registrar Nueva IP
-             </button>
-             <span className="text-xs font-medium text-slate-500 bg-white border border-slate-200 px-3 py-1 rounded-md shadow-sm">
-                Total IPs Registradas: {ips.length}
-             </span>
-          </div>
-        </div>
-
-        {/* Tab Content */}
-        <div className="p-6 bg-white min-h-[400px]">
-          {activeTab === 'mapa' && (
-            <div className="space-y-6">
-              {Object.keys(groupedIps).map((sede) => (
-                <div key={sede} className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
-                  <div className="bg-slate-800 text-white px-5 py-3 font-bold text-lg">
-                    {sede}
-                  </div>
-                  <div className="p-4 space-y-4">
-                    {Object.keys(groupedIps[sede]).map((area) => (
-                      <div key={area} className="bg-white border border-slate-200 rounded-lg shadow-sm">
-                        <div className="bg-slate-100/50 px-4 py-2 border-b border-slate-100 font-bold text-slate-700 flex items-center gap-2">
-                          <Network className="w-4 h-4 text-slate-400" /> {area}
-                        </div>
-                        <div className="p-4 flex flex-wrap gap-3">
-                          {groupedIps[sede][area].map(ip => (
-                            <div 
-                              key={ip.ip} 
-                              className={`flex flex-col p-3 rounded-lg border ${ip.estado === 'LIBRE' ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50'} shadow-sm min-w-[140px] relative group`}
-                            >
-                              <span className="font-mono font-bold text-slate-800">{ip.ip}</span>
-                              <span className="text-xs text-slate-500 mt-1 truncate max-w-[120px]" title={ip.dispositivo?.nombre || 'Libre'}>
-                                {ip.dispositivo?.nombre || <span className="text-emerald-600 font-medium flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Libre</span>}
-                              </span>
-                              
-                              {ip.estado !== 'LIBRE' && (
-                                <button 
-                                  onClick={() => handleLiberarIp(ip.ip)}
-                                  className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-white hover:bg-red-50 text-red-500 p-1 rounded-md border border-slate-200 shadow-sm"
-                                  title="Liberar IP"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              )}
-                              {ip.estado === 'LIBRE' && (
-                                <button 
-                                  onClick={() => handleAbrirModalAsignar(ip.ip)}
-                                  className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-white hover:bg-blue-50 text-blue-500 p-1 rounded-md border border-slate-200 shadow-sm"
-                                  title="Asignar IP"
-                                >
-                                  <Link className="w-3 h-3" />
-                                </button>
-                              )}
-                            </div>
-                          ))}
+            <div className="p-2.5 max-h-[680px] overflow-y-auto custom-scrollbar space-y-1.5">
+              {filteredTree.length === 0 ? (
+                <div className="py-12 px-4 text-center text-xs text-slate-400">
+                  <MapPin className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  <p className="font-bold text-slate-600">Sin resultados en el árbol</p>
+                  <p className="mt-1">Crea tu primera estación o limpia el filtro de búsqueda.</p>
+                </div>
+              ) : (
+                filteredTree.map((sede) => {
+                  const sedeId = `sede:${sede.key}`;
+                  const isSedeOpen = normalizedQuery ? true : !!expandedNodes[sedeId];
+                  return (
+                    <div key={sede.key} className="rounded-2xl border border-blue-200/70 overflow-hidden bg-white">
+                      {/* NIVEL 1: SEDE (Azul) */}
+                      <div className="flex items-center justify-between bg-blue-50/90 hover:bg-blue-100/80 px-3 py-2 transition-colors">
+                        <button
+                          type="button"
+                          onClick={() => toggleNode(sedeId)}
+                          className="flex items-center gap-2 text-left flex-1 min-w-0 cursor-pointer"
+                        >
+                          {isSedeOpen ? (
+                            <ChevronDown className="w-4 h-4 text-blue-600 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-blue-600 shrink-0" />
+                          )}
+                          <MapPin className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                          <span className="font-black text-xs text-blue-950 uppercase tracking-tight truncate">
+                            {sede.nombre}
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-white/80 text-blue-800 border border-blue-200/80">
+                            {sede.totalEquipos} eq
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLocationModalDefaults({ sede: sede.nombre });
+                              setIsLocationModalOpen(true);
+                            }}
+                            className="p-1 text-blue-600 hover:bg-blue-200/60 rounded-lg cursor-pointer"
+                            title={`Agregar estación en ${sede.nombre}`}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
-                    ))}
+
+                      {/* NIVEL 2: LOCAL / EDIFICIO (Ámbar) */}
+                      {isSedeOpen && (
+                        <div className="p-1.5 space-y-1 bg-slate-50/40">
+                          {sede.locales.map((local) => {
+                            const localId = `local:${local.key}`;
+                            const isLocalOpen = normalizedQuery ? true : !!expandedNodes[localId];
+                            return (
+                              <div key={local.key} className="rounded-xl border border-amber-200/70 overflow-hidden bg-white">
+                                <div className="flex items-center justify-between bg-amber-50/85 hover:bg-amber-100/70 px-2.5 py-1.5 transition-colors">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleNode(localId)}
+                                    className="flex items-center gap-1.5 text-left flex-1 min-w-0 cursor-pointer"
+                                  >
+                                    {isLocalOpen ? (
+                                      <ChevronDown className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                                    ) : (
+                                      <ChevronRight className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                                    )}
+                                    <Layers className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                                    <span className="font-bold text-xs text-amber-950 truncate">{local.nombre}</span>
+                                  </button>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-white/80 text-amber-900 border border-amber-200/70">
+                                      {local.totalEquipos}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setLocationModalDefaults({ sede: sede.nombre, local: local.nombre });
+                                        setIsLocationModalOpen(true);
+                                      }}
+                                      className="p-0.5 text-amber-700 hover:bg-amber-200/60 rounded cursor-pointer"
+                                      title={`Agregar estación en ${local.nombre}`}
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {/* NIVEL 3: ÁREA / DEPARTAMENTO (Esmeralda) */}
+                                {isLocalOpen && (
+                                  <div className="p-1 space-y-1">
+                                    {local.areas.map((area) => {
+                                      const areaId = `area:${area.key}`;
+                                      const isAreaOpen = normalizedQuery ? true : !!expandedNodes[areaId];
+                                      return (
+                                        <div key={area.key} className="rounded-lg border border-emerald-200/70 overflow-hidden">
+                                          <div className="flex items-center justify-between bg-emerald-50/80 hover:bg-emerald-100/70 px-2.5 py-1.5 transition-colors">
+                                            <button
+                                              type="button"
+                                              onClick={() => toggleNode(areaId)}
+                                              className="flex items-center gap-1.5 text-left flex-1 min-w-0 cursor-pointer"
+                                            >
+                                              {isAreaOpen ? (
+                                                <ChevronDown className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                                              ) : (
+                                                <ChevronRight className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                                              )}
+                                              <Building2 className="w-3 h-3 text-emerald-700 shrink-0" />
+                                              <span className="font-bold text-[11px] text-emerald-950 truncate uppercase">
+                                                {area.nombre}
+                                              </span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setLocationModalDefaults({
+                                                  sede: sede.nombre,
+                                                  local: local.nombre,
+                                                  departamento: area.nombre,
+                                                });
+                                                setIsLocationModalOpen(true);
+                                              }}
+                                              className="p-0.5 text-emerald-700 hover:bg-emerald-200/60 rounded cursor-pointer"
+                                              title={`Nueva estación en ${area.nombre}`}
+                                            >
+                                              <Plus className="w-3 h-3" />
+                                            </button>
+                                          </div>
+
+                                          {/* NIVEL 4: ESTACIÓN / PUESTO (Violeta - con pills Equipos | Sesiones) */}
+                                          {isAreaOpen && (
+                                            <div className="divide-y divide-violet-100 bg-white">
+                                              {area.estaciones.map((st) => {
+                                                const isSelected = selectedStationKey === st.key;
+                                                return (
+                                                  <div
+                                                    key={st.key}
+                                                    onClick={() => setSelectedStationKey(st.key)}
+                                                    className={`px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                                                      isSelected
+                                                        ? 'bg-violet-100/80 ring-1 ring-inset ring-violet-400'
+                                                        : 'hover:bg-violet-50/60'
+                                                    }`}
+                                                  >
+                                                    <div className="min-w-0 flex-1">
+                                                      <div className="flex items-center gap-1.5">
+                                                        {st.codigoEstacion && (
+                                                          <span className="font-mono text-[10px] font-black text-violet-700 shrink-0">
+                                                            {st.codigoEstacion}-
+                                                          </span>
+                                                        )}
+                                                        <span className={`text-xs truncate ${
+                                                          isSelected ? 'font-black text-violet-950' : 'font-semibold text-slate-800'
+                                                        }`}>
+                                                          {st.estacion}
+                                                        </span>
+                                                      </div>
+                                                    </div>
+
+                                                    {/* Botones rápidos Equipos | Sesiones (inspirados en la imagen legacy) */}
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                      <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          setSelectedStationKey(st.key);
+                                                          setActiveSubTab('EQUIPOS');
+                                                        }}
+                                                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                                                          isSelected && activeSubTab === 'EQUIPOS'
+                                                            ? 'bg-slate-900 text-white border-slate-900'
+                                                            : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                                                        }`}
+                                                        title="Ver equipos de esta estación"
+                                                      >
+                                                        Eq: {st.activos.length}
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          setSelectedStationKey(st.key);
+                                                          setActiveSubTab('SESIONES');
+                                                        }}
+                                                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors cursor-pointer ${
+                                                          isSelected && activeSubTab === 'SESIONES'
+                                                            ? 'bg-violet-700 text-white border-violet-700'
+                                                            : 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100'
+                                                        }`}
+                                                        title="Ver sesiones y credenciales de esta estación"
+                                                      >
+                                                        Ses: {st.sesiones.length}
+                                                      </button>
+                                                    </div>
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+
+              {/* Aviso de equipos en Almacén TI disponibles para vincular */}
+              {unassignedActivos.length > 0 && (
+                <div className="mt-2 p-3 rounded-2xl bg-amber-50/70 border border-amber-200/80 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-amber-900">
+                    <Package className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>
+                      <strong>{unassignedActivos.length}</strong> equipos en Almacén TI listos para asignar a una estación.
+                    </span>
                   </div>
                 </div>
-              ))}
+              )}
             </div>
-          )}
+          </div>
 
-          {activeTab === 'libres' && (
-            <div className="overflow-hidden border border-emerald-200 rounded-xl shadow-sm">
-              <table className="w-full text-left text-sm relative">
-                <thead className="bg-emerald-50 text-emerald-800 border-b border-emerald-200 sticky top-0 z-10">
-                  <tr>
-                    <th className="px-6 py-3 font-bold">Dirección IP</th>
-                    <th className="px-6 py-3 font-bold">Sede y Área Recomendada</th>
-                    <th className="px-6 py-3 font-bold">VLAN</th>
-                    <th className="px-6 py-3 font-bold text-right">Acción Rápida</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-emerald-100 bg-white">
-                  {ipsLibres.map((ip) => (
-                    <tr key={ip.ip} className="hover:bg-emerald-50/50 transition-colors">
-                      <td className="px-6 py-4 font-mono font-bold text-emerald-700">{ip.ip}</td>
-                      <td className="px-6 py-4 text-slate-600 font-medium">
-                        {ip.sede} <span className="text-slate-400 mx-1">&rarr;</span> {ip.area}
+          {/* Panel Derecho: Detalle de Estación (Equipos + Sesiones) */}
+          <div className="lg:col-span-7 xl:col-span-8">
+            <StationDetailPanel
+              station={selectedStation}
+              activeSubTab={activeSubTab}
+              setActiveSubTab={setActiveSubTab}
+              onAgregarEquipo={() => setIsLinkAssetModalOpen(true)}
+              onEditarEquipoRed={(a) => setEditingAssetNet(a)}
+              onDesvincularEquipo={handleDesvincularEquipo}
+              onAgregarSesion={() => {
+                setEditingSesion(null);
+                setIsSessionModalOpen(true);
+              }}
+              onEditarSesion={(s) => {
+                setEditingSesion(s);
+                setIsSessionModalOpen(true);
+              }}
+              onEliminarSesion={handleEliminarSesion}
+              onEliminarUbicacion={handleEliminarUbicacion}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VISTA 2: DIRECTORIO COMPLETO (EQUIPOS + IPS + UBICACIONES + CORREOS)  */}
+      {/* ===================================================================== */}
+      {viewMode === 'DIRECTORIO' && (
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 bg-slate-50/80 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
+              <select
+                value={filterSedeDir}
+                onChange={(e) => setFilterSedeDir(e.target.value)}
+                className="px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-700 outline-none cursor-pointer"
+              >
+                <option value="TODAS">Todas las Sedes</option>
+                {existingSedes.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+
+              <select
+                value={filterTipoDir}
+                onChange={(e) => setFilterTipoDir(e.target.value)}
+                className="px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-700 outline-none cursor-pointer"
+              >
+                <option value="TODOS">Todos los Tipos (PC, Laptop, All-in-One, NComputing...)</option>
+                {tiposEnActivos.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+            <span className="text-xs font-bold text-slate-500">
+              Mostrando <strong className="text-slate-900">{directoryActivos.length}</strong> equipos
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50/70 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-3">Código</th>
+                  <th className="py-3 px-3">Tipo / Equipo</th>
+                  <th className="py-3 px-3">Ubicación (4 Niveles)</th>
+                  <th className="py-3 px-3">IP Principal / Sec.</th>
+                  <th className="py-3 px-3">Persona / Correo de Estación</th>
+                  <th className="py-3 px-3">Estado</th>
+                  <th className="py-3 px-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {directoryActivos.map((a) => {
+                  const stKey = a.sede
+                    ? buildStationKey(a.sede, a.local || 'Principal', a.departamento || 'General', a.ubicacionTexto || a.ubicacion || a.departamento || 'General')
+                    : '';
+                  const stSessions = stKey ? sessionsByStationKey.get(stKey) || [] : [];
+                  const primaryEmail = stSessions.find((s) => s.correo)?.correo;
+
+                  return (
+                    <tr key={a.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3 px-3 font-mono font-black text-slate-900 whitespace-nowrap">
+                        {a.codigo}
+                        {a.numeroSerie && (
+                          <span className="block text-[10px] text-slate-400 font-normal">S/N: {a.numeroSerie}</span>
+                        )}
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded text-xs font-medium border border-slate-200">
-                          {ip.vlan || 'N/A'}
-                        </span>
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-2">
+                          <div className="p-1.5 rounded-lg bg-slate-50 border border-slate-200 shrink-0">
+                            {getDeviceIcon(a.tipo)}
+                          </div>
+                          <div>
+                            <span className="font-bold text-slate-800 block">{a.tipo}</span>
+                            <span className="text-[11px] text-slate-500">{a.marca || '—'} {a.modelo || ''}</span>
+                          </div>
+                        </div>
                       </td>
-                      <td className="px-6 py-4 text-right">
-                        <button 
-                          onClick={() => handleAbrirModalAsignar(ip.ip)}
-                          className="text-blue-700 font-bold text-sm bg-blue-50 hover:bg-blue-100 px-4 py-2 rounded-lg transition-colors border border-blue-200 active:scale-95 flex items-center gap-2 ml-auto shadow-sm"
+                      <td className="py-3 px-3">
+                        {a.sede ? (
+                          <button
+                            type="button"
+                            onClick={() => jumpToStation(a.sede, a.local || 'Principal', a.departamento || 'General', a.ubicacionTexto || a.ubicacion || a.departamento || 'General', 'EQUIPOS')}
+                            className="text-left group cursor-pointer"
+                            title="Abrir estación en el árbol"
+                          >
+                            <span className="font-bold text-slate-800 group-hover:text-indigo-600 transition-colors block">
+                              {a.sede} › {a.local || 'Principal'}
+                            </span>
+                            <span className="text-[11px] text-slate-500 block">
+                              {a.departamento || 'General'} · <strong className="text-violet-700">{a.ubicacionTexto || a.ubicacion || 'General'}</strong>
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="text-amber-700 font-semibold text-[11px]">Almacén TI (Sin asignar)</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-mono whitespace-nowrap">
+                        {a.ipPrincipal ? (
+                          <div className="space-y-0.5">
+                            <button
+                              type="button"
+                              onClick={() => copyText(a.ipPrincipal, 'IP Principal')}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold cursor-pointer"
+                            >
+                              {a.ipPrincipal}
+                            </button>
+                            {a.ipSecundaria && (
+                              <span className="block text-[10px] text-slate-500 pl-1">Sec: {a.ipSecundaria}</span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-300 italic font-sans">Sin IP</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="space-y-0.5">
+                          <span className="font-semibold text-slate-800 flex items-center gap-1">
+                            <User className="w-3 h-3 text-slate-400" />
+                            {a.responsable || stSessions[0]?.personaNombre || <span className="text-slate-400 italic font-normal">Sin asignar</span>}
+                          </span>
+                          {primaryEmail && (
+                            <span className="text-[11px] text-indigo-600 flex items-center gap-1">
+                              <Mail className="w-3 h-3" /> {primaryEmail}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">{getEstadoBadge(a.estado)}</td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setEditingAssetNet(a)}
+                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
                         >
-                          <Link className="w-4 h-4" /> Asignar a Equipo
+                          <Edit3 className="w-3.5 h-3.5" /> Editar IP / Red
                         </button>
                       </td>
                     </tr>
-                  ))}
-                  {ipsLibres.length === 0 && (
-                    <tr>
-                      <td colSpan={4} className="px-6 py-10 text-center text-slate-500 font-medium">
-                        No hay IPs libres disponibles en este momento.
+                  );
+                })}
+                {directoryActivos.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center text-slate-400 italic">
+                      No se encontraron equipos que coincidan con el filtro.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VISTA 3: DIRECTORIO DE SESIONES, CORREOS Y CREDENCIALES               */}
+      {/* ===================================================================== */}
+      {viewMode === 'SESIONES' && (
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 bg-slate-50/80 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs">
+              <select
+                value={filterSedeDir}
+                onChange={(e) => setFilterSedeDir(e.target.value)}
+                className="px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold text-slate-700 outline-none cursor-pointer"
+              >
+                <option value="TODAS">Todas las Sedes</option>
+                {existingSedes.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+              <span className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-xl font-bold flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5" /> Contraseñas cifradas AES-256 en BD
+              </span>
+            </div>
+            <span className="text-xs font-bold text-slate-500">
+              Total: <strong className="text-slate-900">{directorySesiones.length}</strong> sesiones
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50/70 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-3">Persona</th>
+                  <th className="py-3 px-3">Estación / Ubicación</th>
+                  <th className="py-3 px-3">Usuario Windows</th>
+                  <th className="py-3 px-3">Correo Corporativo</th>
+                  <th className="py-3 px-3">Contraseña</th>
+                  <th className="py-3 px-3">IP / Anexo</th>
+                  <th className="py-3 px-3 text-right">Ir</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {directorySesiones.map((s) => {
+                  const isRev = !!revealedPwd[s.id];
+                  return (
+                    <tr key={s.id} className="hover:bg-violet-50/30 transition-colors">
+                      <td className="py-3 px-3 font-bold text-slate-900">
+                        {s.personaNombre}
+                        {s.activo && (
+                          <span className="block text-[10px] text-indigo-600 font-semibold">
+                            {s.activo.codigo} · {s.activo.tipo}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="font-bold text-slate-800 block">
+                          {s.sede} › {s.local || 'Principal'}
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          {s.departamento || 'General'} · <strong className="text-violet-700">{s.estacion || 'General'}</strong>
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-mono font-bold text-slate-700">
+                        {s.usuarioSistema ? (
+                          <button
+                            type="button"
+                            onClick={() => copyText(s.usuarioSistema!, 'Usuario')}
+                            className="hover:text-blue-600 cursor-pointer flex items-center gap-1"
+                          >
+                            <span>{s.usuarioSistema}</span>
+                            <Copy className="w-3 h-3 opacity-50" />
+                          </button>
+                        ) : '—'}
+                      </td>
+                      <td className="py-3 px-3">
+                        {s.correo ? (
+                          <button
+                            type="button"
+                            onClick={() => copyText(s.correo!, 'Correo')}
+                            className="text-indigo-700 font-semibold hover:underline cursor-pointer flex items-center gap-1"
+                          >
+                            <span>{s.correo}</span>
+                            <Copy className="w-3 h-3 opacity-50" />
+                          </button>
+                        ) : '—'}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {s.password ? (
+                          <div className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">
+                            <span className="font-mono font-bold text-slate-900">
+                              {isRev ? s.password : '••••••••'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setRevealedPwd((p) => ({ ...p, [s.id]: !p[s.id] }))}
+                              className="text-slate-500 hover:text-amber-800 cursor-pointer"
+                            >
+                              {isRev ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => copyText(s.password!, 'Contraseña')}
+                              className="text-slate-500 hover:text-amber-800 cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-slate-700 whitespace-nowrap">
+                        {s.ipAsignada && (
+                          <span className="inline-block px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold">
+                            {s.ipAsignada}
+                          </span>
+                        )}
+                        {s.anexo && <span className="block text-[10px] text-slate-500 mt-0.5">{s.anexo}</span>}
+                      </td>
+                      <td className="py-3 px-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => jumpToStation(s.sede, s.local || 'Principal', s.departamento || 'General', s.estacion || 'General', 'SESIONES')}
+                          className="px-2.5 py-1.5 bg-violet-50 hover:bg-violet-100 text-violet-700 rounded-lg font-bold cursor-pointer transition-colors"
+                        >
+                          Ver Estación
+                        </button>
                       </td>
                     </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Modal Asignar IP */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 relative animate-in zoom-in-95 duration-200">
-            <button 
-              onClick={() => setIsModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            
-            <h2 className="text-xl font-bold text-slate-800 mb-1 flex items-center gap-2">
-              <Network className="w-5 h-5 text-blue-600" /> Asignar IP
-            </h2>
-            <p className="text-sm text-slate-500 mb-6">Selecciona el dispositivo para asignar la IP <span className="font-mono font-bold text-slate-700 bg-slate-100 px-1 rounded">{selectedIp}</span>.</p>
-
-            <form onSubmit={handleAsignarIpSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Dispositivo Destino</label>
-                <select
-                  required
-                  value={selectedDispositivoId}
-                  onChange={(e) => setSelectedDispositivoId(e.target.value)}
-                  className="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-700"
-                >
-                  <option value="" disabled>Selecciona un dispositivo...</option>
-                  {devices.map(dev => (
-                    <option key={dev.id} value={dev.id}>{dev.nombre} ({dev.tipo})</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="mt-8 pt-4 border-t border-slate-100 flex justify-end gap-3">
-                <button 
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button 
-                  type="submit"
-                  className="px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm transition-colors active:scale-95"
-                >
-                  Confirmar Asignación
-                </button>
-              </div>
-            </form>
+                  );
+                })}
+                {directorySesiones.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center text-slate-400 italic">
+                      Aún no hay sesiones registradas. Selecciona una estación en el Árbol de Ubicaciones y agrega la primera sesión.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
 
-      {/* Modal Registrar Nueva IP */}
-      {isRegisterModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 relative animate-in zoom-in-95 duration-200">
-            <button 
-              onClick={() => setIsRegisterModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            
-            <h2 className="text-xl font-bold text-slate-800 mb-1 flex items-center gap-2">
-              <Plus className="w-5 h-5 text-emerald-600" /> Registrar Nueva IP
-            </h2>
-            <p className="text-sm text-slate-500 mb-6">Añade una nueva dirección IP al catálogo para que pueda ser asignada a dispositivos.</p>
+      {/* ===================================================================== */}
+      {/* MODALES                                                               */}
+      {/* ===================================================================== */}
+      <LocationFormModal
+        isOpen={isLocationModalOpen}
+        onClose={() => setIsLocationModalOpen(false)}
+        defaultValues={locationModalDefaults}
+        existingSedes={existingSedes}
+        existingLocales={existingLocales}
+        existingAreas={existingAreas}
+        onGuardar={handleCrearUbicacion}
+      />
 
-            <form onSubmit={handleRegisterIpSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Dirección IP (Ej. 10.0.50.12)</label>
-                <input
-                  required
-                  type="text"
-                  value={newIpForm.ip}
-                  onChange={(e) => setNewIpForm({ ...newIpForm, ip: e.target.value })}
-                  placeholder="192.168.x.x o 10.x.x.x"
-                  className="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700"
-                />
-              </div>
+      <SessionFormModal
+        isOpen={isSessionModalOpen}
+        onClose={() => {
+          setIsSessionModalOpen(false);
+          setEditingSesion(null);
+        }}
+        station={selectedStation}
+        editingSesion={editingSesion}
+        onGuardar={handleGuardarSesion}
+      />
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Sede (Ej. Sede Sur)</label>
-                  <input
-                    type="text"
-                    value={newIpForm.sede}
-                    onChange={(e) => setNewIpForm({ ...newIpForm, sede: e.target.value })}
-                    placeholder="Sede San Isidro"
-                    className="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Área (Ej. Gerencia)</label>
-                  <input
-                    type="text"
-                    value={newIpForm.area}
-                    onChange={(e) => setNewIpForm({ ...newIpForm, area: e.target.value })}
-                    placeholder="Contabilidad"
-                    className="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700"
-                  />
-                </div>
-              </div>
+      <LinkAssetModal
+        isOpen={isLinkAssetModalOpen}
+        onClose={() => setIsLinkAssetModalOpen(false)}
+        station={selectedStation}
+        allActivos={activos}
+        tiposCatalogo={tiposCatalogo}
+        onLinkExisting={handleLinkExistingAsset}
+        onCreateNew={handleCreateNewAssetHere}
+      />
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">VLAN (Opcional)</label>
-                <input
-                  type="text"
-                  value={newIpForm.vlan}
-                  onChange={(e) => setNewIpForm({ ...newIpForm, vlan: e.target.value })}
-                  placeholder="VLAN 50"
-                  className="w-full px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 text-slate-700"
-                />
-              </div>
-
-              <div className="mt-8 pt-4 border-t border-slate-100 flex justify-end gap-3">
-                <button 
-                  type="button"
-                  onClick={() => setIsRegisterModalOpen(false)}
-                  className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button 
-                  type="submit"
-                  className="px-4 py-2 text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shadow-sm transition-colors active:scale-95"
-                >
-                  Guardar IP
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <EditAssetNetworkModal
+        isOpen={!!editingAssetNet}
+        onClose={() => setEditingAssetNet(null)}
+        activo={editingAssetNet}
+        onGuardar={handleEditarEquipoRed}
+      />
     </div>
   );
 }
