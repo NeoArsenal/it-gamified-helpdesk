@@ -52,3 +52,22 @@ export const eliminarUbicacion = async (id: string): Promise<any> => {
   if (!res.ok) throw new Error('Error al eliminar ubicacion');
   return safeJsonResponse(res);
 };
+
+export const eliminarGrupoUbicaciones = async (params: {
+  sede: string;
+  local?: string;
+  departamento?: string;
+}): Promise<{ success: boolean; deleted: number; message: string }> => {
+  const qs = new URLSearchParams({ sede: params.sede });
+  if (params.local) qs.append('local', params.local);
+  if (params.departamento) qs.append('departamento', params.departamento);
+
+  const res = await fetch(`${BASE_URL}/ubicaciones/grupo?${qs.toString()}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Error al eliminar grupo de ubicaciones');
+  }
+  return safeJsonResponse(res);
+};

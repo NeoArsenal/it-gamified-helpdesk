@@ -2,12 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   MapPin, Layers, Building2, Monitor, KeyRound, Search, X, Plus,
   ChevronRight, ChevronDown, Globe, Mail, Eye, EyeOff, Copy, Check,
-  Edit3, Package, RefreshCw, FolderTree, Table2, ShieldCheck, User
+  Edit3, Package, RefreshCw, FolderTree, Table2, ShieldCheck, User, Trash2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   getActivos, crearActivo, updateActivo,
-  getUbicaciones, crearUbicacion, eliminarUbicacion,
+  getUbicaciones, crearUbicacion, eliminarUbicacion, eliminarGrupoUbicaciones,
   getSesiones, crearSesion, actualizarSesion, eliminarSesion,
   getCatalogos,
 } from '@/services/api/api-client';
@@ -309,6 +309,24 @@ export function NetworkView({ userId }: NetworkViewProps) {
       fetchAll(true);
     } catch (err: any) {
       toast.error(err?.message || 'No se pudo eliminar la estación');
+    }
+  };
+
+  const handleEliminarGrupo = async (params: {
+    sede: string; local?: string; departamento?: string; label: string;
+  }) => {
+    if (!confirm(`¿Eliminar por completo "${params.label}" y todas sus estaciones vacías?`)) return;
+    try {
+      const res = await eliminarGrupoUbicaciones({
+        sede: params.sede,
+        local: params.local,
+        departamento: params.departamento,
+      });
+      toast.success(res.message || `"${params.label}" eliminado correctamente`);
+      setSelectedStationKey(null);
+      fetchAll(true);
+    } catch (err: any) {
+      toast.error(err?.message || 'No se pudo eliminar el grupo de ubicaciones');
     }
   };
 
@@ -666,6 +684,16 @@ export function NetworkView({ userId }: NetworkViewProps) {
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
+                          {sede.totalEquipos === 0 && sede.totalSesiones === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handleEliminarGrupo({ sede: sede.nombre, label: `Sede ${sede.nombre}` })}
+                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                              title={`Eliminar sede vacía "${sede.nombre}"`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -706,6 +734,20 @@ export function NetworkView({ userId }: NetworkViewProps) {
                                     >
                                       <Plus className="w-3 h-3" />
                                     </button>
+                                    {local.totalEquipos === 0 && local.totalSesiones === 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleEliminarGrupo({
+                                          sede: sede.nombre,
+                                          local: local.nombre,
+                                          label: `${sede.nombre} › ${local.nombre}`,
+                                        })}
+                                        className="p-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                                        title={`Eliminar local vacío "${local.nombre}"`}
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
 
@@ -733,21 +775,38 @@ export function NetworkView({ userId }: NetworkViewProps) {
                                                 {area.nombre}
                                               </span>
                                             </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setLocationModalDefaults({
-                                                  sede: sede.nombre,
-                                                  local: local.nombre,
-                                                  departamento: area.nombre,
-                                                });
-                                                setIsLocationModalOpen(true);
-                                              }}
-                                              className="p-0.5 text-emerald-700 hover:bg-emerald-200/60 rounded cursor-pointer"
-                                              title={`Nueva estación en ${area.nombre}`}
-                                            >
-                                              <Plus className="w-3 h-3" />
-                                            </button>
+                                            <div className="flex items-center gap-0.5 shrink-0">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setLocationModalDefaults({
+                                                    sede: sede.nombre,
+                                                    local: local.nombre,
+                                                    departamento: area.nombre,
+                                                  });
+                                                  setIsLocationModalOpen(true);
+                                                }}
+                                                className="p-0.5 text-emerald-700 hover:bg-emerald-200/60 rounded cursor-pointer"
+                                                title={`Nueva estación en ${area.nombre}`}
+                                              >
+                                                <Plus className="w-3 h-3" />
+                                              </button>
+                                              {area.totalEquipos === 0 && area.totalSesiones === 0 && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleEliminarGrupo({
+                                                    sede: sede.nombre,
+                                                    local: local.nombre,
+                                                    departamento: area.nombre,
+                                                    label: `${area.nombre} (${local.nombre})`,
+                                                  })}
+                                                  className="p-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                                                  title={`Eliminar área vacía "${area.nombre}"`}
+                                                >
+                                                  <Trash2 className="w-3 h-3" />
+                                                </button>
+                                              )}
+                                            </div>
                                           </div>
 
                                           {/* NIVEL 4: ESTACIÓN / PUESTO (Violeta - con pills Equipos | Sesiones) */}
