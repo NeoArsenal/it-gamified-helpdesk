@@ -45,6 +45,35 @@ export const actualizarUbicacion = async (id: string, data: UpdateUbicacionDTO):
   return res.json();
 };
 
+export const renombrarGrupoUbicaciones = async (data: {
+  nivel: 'SEDE' | 'LOCAL' | 'DEPARTAMENTO' | 'ESTACION';
+  sedeActual: string;
+  localActual?: string;
+  departamentoActual?: string;
+  estacionActual?: string;
+  nuevaSede?: string;
+  nuevoLocal?: string;
+  nuevoDepartamento?: string;
+  nuevaEstacion?: string;
+  nuevoCodigoEstacion?: string;
+}): Promise<{
+  success: boolean;
+  ubicacionesActualizadas: number;
+  activosActualizados: number;
+  sesionesActualizadas: number;
+}> => {
+  const res = await fetch(`${BASE_URL}/ubicaciones/renombrar`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Error al renombrar ubicación');
+  }
+  return safeJsonResponse(res);
+};
+
 export const eliminarUbicacion = async (id: string): Promise<any> => {
   const res = await fetch(`${BASE_URL}/ubicaciones/${id}`, {
     method: 'DELETE',

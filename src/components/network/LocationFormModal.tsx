@@ -80,10 +80,10 @@ export function LocationFormModal({
             </div>
             <div>
               <h3 className="font-black text-slate-800 text-base sm:text-lg tracking-tight">
-                Nueva Estación / Ubicación
+                Nueva Estación / Piso / Ubicación
               </h3>
               <p className="text-xs text-slate-400">
-                Jerarquía: Sede → Local → Área → Estación
+                Jerarquía: Sede › Piso / Local › Área › Estación
               </p>
             </div>
           </div>
@@ -121,8 +121,8 @@ export function LocationFormModal({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-amber-500" />
-                <span>2. Local / Edificio <span className="text-red-500">*</span></span>
+                <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                <span>2. Piso / Local / Edificio <span className="text-red-500">*</span></span>
               </label>
               <input
                 type="text"
@@ -130,15 +130,34 @@ export function LocationFormModal({
                 list="locales-suggestions"
                 value={local}
                 onChange={(e) => setLocal(e.target.value)}
-                placeholder="Ej: Clínica SI, Casona, Carrión"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-amber-500 outline-none"
+                placeholder="Ej: Primer Piso, Segundo Piso, Casona..."
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none"
               />
               <datalist id="locales-suggestions">
-                {existingLocales.map((l) => (
+                {Array.from(new Set([...existingLocales, 'Primer Piso', 'Segundo Piso', 'Tercer Piso', 'Cuarto Piso', 'Sótano', 'Casona', 'Clínica SI'])).map((l) => (
                   <option key={l} value={l} />
                 ))}
               </datalist>
             </div>
+          </div>
+
+          {/* Atajos rápidos de pisos / locales */}
+          <div className="flex flex-wrap items-center gap-1.5 -mt-1">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Pisos rápidos:</span>
+            {['Primer Piso', 'Segundo Piso', 'Tercer Piso', 'Sótano', 'Casona'].map((piso) => (
+              <button
+                key={piso}
+                type="button"
+                onClick={() => setLocal(piso)}
+                className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                  local.toLowerCase() === piso.toLowerCase()
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700'
+                }`}
+              >
+                {piso}
+              </button>
+            ))}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
