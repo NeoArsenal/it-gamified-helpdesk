@@ -144,7 +144,7 @@ export default function PortalPage() {
   }, []);
 
   const cargarDatosBase = () => {
-    getUbicacionesSedes()
+    getUbicacionesSedes(true)
       .then((data) => setSedesList(data))
       .catch(console.error);
     cargarTicketsActivos();
@@ -270,7 +270,7 @@ export default function PortalPage() {
 
   useEffect(() => {
     if (sede) {
-      getUbicacionesDepartamentos(sede)
+      getUbicacionesDepartamentos(sede, true)
         .then((data) => {
           setDepartamentosList(data);
           setDepartamento('');
@@ -282,7 +282,7 @@ export default function PortalPage() {
 
   useEffect(() => {
     if (sede && departamento) {
-      getUbicacionesAreas(sede, departamento)
+      getUbicacionesAreas(sede, departamento, true)
         .then((data) => {
           setAreasList(data);
           setArea('');

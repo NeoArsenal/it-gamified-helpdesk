@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Edit3, X, Check, Loader2, Layers, Building2, MapPin, Hash, ArrowRightLeft } from 'lucide-react';
+import { Edit3, X, Check, Loader2, Layers, Building2, MapPin, Hash, ArrowRightLeft, Lock } from 'lucide-react';
 
 export interface RenameTarget {
   nivel: 'SEDE' | 'LOCAL' | 'DEPARTAMENTO' | 'ESTACION';
@@ -8,6 +8,7 @@ export interface RenameTarget {
   departamentoActual?: string;
   estacionActual?: string;
   codigoEstacionActual?: string | null;
+  soloTIActual?: boolean;
 }
 
 interface RenameLocationModalProps {
@@ -27,6 +28,7 @@ interface RenameLocationModalProps {
     nuevoDepartamento?: string;
     nuevaEstacion?: string;
     nuevoCodigoEstacion?: string;
+    nuevoSoloTI?: boolean;
   }) => Promise<void>;
 }
 
@@ -54,6 +56,7 @@ export function RenameLocationModal({
   const [nuevoDepartamento, setNuevoDepartamento] = useState('');
   const [nuevaEstacion, setNuevaEstacion] = useState('');
   const [nuevoCodigoEstacion, setNuevoCodigoEstacion] = useState('');
+  const [nuevoSoloTI, setNuevoSoloTI] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -63,6 +66,7 @@ export function RenameLocationModal({
       setNuevoDepartamento(target.departamentoActual || '');
       setNuevaEstacion(target.estacionActual || '');
       setNuevoCodigoEstacion(target.codigoEstacionActual || '');
+      setNuevoSoloTI(!!target.soloTIActual);
     }
   }, [isOpen, target]);
 
@@ -96,6 +100,7 @@ export function RenameLocationModal({
             : undefined,
         nuevaEstacion: target.nivel === 'ESTACION' ? nuevaEstacion.trim() : undefined,
         nuevoCodigoEstacion: target.nivel === 'ESTACION' ? nuevoCodigoEstacion.trim() : undefined,
+        nuevoSoloTI: target.nivel === 'ESTACION' ? nuevoSoloTI : undefined,
       });
       onClose();
     } finally {
@@ -240,6 +245,30 @@ export function RenameLocationModal({
                 />
               </div>
             </div>
+          )}
+
+          {target.nivel === 'ESTACION' && (
+            <label className={`flex items-start gap-2.5 p-3 rounded-2xl border cursor-pointer transition-all select-none ${
+              nuevoSoloTI
+                ? 'bg-slate-900 text-white border-slate-800'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100/70'
+            }`}>
+              <input
+                type="checkbox"
+                checked={nuevoSoloTI}
+                onChange={(e) => setNuevoSoloTI(e.target.checked)}
+                className="mt-0.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-bold">
+                  <Lock className={`w-3.5 h-3.5 ${nuevoSoloTI ? 'text-amber-400' : 'text-slate-400'}`} />
+                  <span>Solo visible para TI (Ocultar en Portal de Tickets)</span>
+                </div>
+                <p className={`text-[10px] mt-0.5 ${nuevoSoloTI ? 'text-slate-300' : 'text-slate-500'}`}>
+                  No aparecerá en los desplegables del portal donde el personal registra sus tickets.
+                </p>
+              </div>
+            </label>
           )}
 
           <div className="p-3 rounded-2xl bg-indigo-50/70 border border-indigo-100 text-[11px] text-indigo-900 flex items-start gap-2">

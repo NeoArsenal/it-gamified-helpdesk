@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { MapPin, Building2, Layers, Monitor, Hash, X, Check, Loader2 } from 'lucide-react';
+import { MapPin, Layers, Hash, X, Check, Loader2, Lock } from 'lucide-react';
 
 interface LocationFormModalProps {
   isOpen: boolean;
@@ -10,6 +10,7 @@ interface LocationFormModalProps {
     departamento?: string;
     area?: string;
     codigoEstacion?: string;
+    soloTI?: boolean;
   };
   existingSedes: string[];
   existingLocales: string[];
@@ -20,6 +21,7 @@ interface LocationFormModalProps {
     departamento: string;
     area: string;
     codigoEstacion?: string;
+    soloTI?: boolean;
   }) => Promise<void>;
 }
 
@@ -37,6 +39,7 @@ export function LocationFormModal({
   const [departamento, setDepartamento] = useState('');
   const [area, setArea] = useState('');
   const [codigoEstacion, setCodigoEstacion] = useState('');
+  const [soloTI, setSoloTI] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -46,6 +49,7 @@ export function LocationFormModal({
       setDepartamento(defaultValues?.departamento || '');
       setArea(defaultValues?.area || '');
       setCodigoEstacion(defaultValues?.codigoEstacion || '');
+      setSoloTI(defaultValues?.soloTI ?? false);
     }
   }, [isOpen, defaultValues]);
 
@@ -62,6 +66,7 @@ export function LocationFormModal({
         departamento: departamento.trim(),
         area: area.trim(),
         codigoEstacion: codigoEstacion.trim() || undefined,
+        soloTI,
       });
       onClose();
     } finally {
@@ -212,6 +217,29 @@ export function LocationFormModal({
               className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-violet-500 outline-none"
             />
           </div>
+
+          {/* Opción: Módulo Interno Solo TI (oculto en el Portal de Tickets) */}
+          <label className={`flex items-start gap-3 p-3 rounded-2xl border cursor-pointer transition-all select-none ${
+            soloTI
+              ? 'bg-slate-900 text-white border-slate-800 shadow-sm'
+              : 'bg-slate-50/80 text-slate-700 border-slate-200 hover:bg-slate-100/70'
+          }`}>
+            <input
+              type="checkbox"
+              checked={soloTI}
+              onChange={(e) => setSoloTI(e.target.checked)}
+              className="mt-0.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-bold">
+                <Lock className={`w-3.5 h-3.5 ${soloTI ? 'text-amber-400' : 'text-slate-400'}`} />
+                <span>Solo visible para TI (Ocultar en Portal de Tickets)</span>
+              </div>
+              <p className={`text-[11px] mt-0.5 leading-snug ${soloTI ? 'text-slate-300' : 'text-slate-500'}`}>
+                Ideal para Sistema de Turnos (TV + NUC), Racks, Switches, Cámaras o Servidores que el personal no reporta directamente.
+              </p>
+            </div>
+          </label>
 
           <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 text-[11px] text-slate-600 flex items-center gap-2 flex-wrap">
             <Layers className="w-4 h-4 text-indigo-500 shrink-0" />

@@ -5,6 +5,7 @@ export interface Ubicacion {
   departamento: string;
   area: string;
   codigoEstacion?: string | null;
+  soloTI?: boolean;
   creadoPorId?: string;
   creadoPor?: {
     id: string;
@@ -20,6 +21,7 @@ export interface CreateUbicacionDTO {
   departamento: string;
   area: string;
   codigoEstacion?: string;
+  soloTI?: boolean;
 }
 
 export interface UpdateUbicacionDTO {
@@ -28,6 +30,7 @@ export interface UpdateUbicacionDTO {
   departamento?: string;
   area?: string;
   codigoEstacion?: string;
+  soloTI?: boolean;
 }
 
 export interface EstacionSesion {

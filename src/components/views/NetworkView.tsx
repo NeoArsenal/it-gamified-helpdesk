@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   MapPin, Layers, Building2, Monitor, KeyRound, Search, X, Plus,
   ChevronRight, ChevronDown, Globe, Mail, Eye, EyeOff, Copy, Check,
-  Edit3, Package, RefreshCw, FolderTree, Table2, ShieldCheck, User, Trash2
+  Edit3, Package, RefreshCw, FolderTree, Table2, ShieldCheck, User, Trash2, Lock
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -283,7 +283,7 @@ export function NetworkView({ userId }: NetworkViewProps) {
   };
 
   const handleCrearUbicacion = async (data: {
-    sede: string; local: string; departamento: string; area: string; codigoEstacion?: string;
+    sede: string; local: string; departamento: string; area: string; codigoEstacion?: string; soloTI?: boolean;
   }) => {
     try {
       await crearUbicacion(data);
@@ -344,6 +344,7 @@ export function NetworkView({ userId }: NetworkViewProps) {
     nuevoDepartamento?: string;
     nuevaEstacion?: string;
     nuevoCodigoEstacion?: string;
+    nuevoSoloTI?: boolean;
   }) => {
     try {
       const res = await renombrarGrupoUbicaciones(payload);
@@ -979,6 +980,14 @@ export function NetworkView({ userId }: NetworkViewProps) {
                                                           </span>
                                                         )}
                                                         <span className="text-xs truncate">{st.estacion}</span>
+                                                        {st.soloTI && (
+                                                          <span
+                                                            className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-800 text-amber-300 shrink-0"
+                                                            title="Solo visible para TI (oculto en Portal de Tickets)"
+                                                          >
+                                                            <Lock className="w-2.5 h-2.5" /> TI
+                                                          </span>
+                                                        )}
                                                       </div>
 
                                                       {/* Contadores minimalistas + Editar/Mover */}
@@ -994,6 +1003,7 @@ export function NetworkView({ userId }: NetworkViewProps) {
                                                               departamentoActual: st.departamento,
                                                               estacionActual: st.estacion,
                                                               codigoEstacionActual: st.codigoEstacion,
+                                                              soloTIActual: st.soloTI,
                                                             });
                                                           }}
                                                           className="p-1 text-slate-400 hover:text-indigo-600 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
@@ -1102,6 +1112,7 @@ export function NetworkView({ userId }: NetworkViewProps) {
                         departamentoActual: selectedStation.departamento,
                         estacionActual: selectedStation.estacion,
                         codigoEstacionActual: selectedStation.codigoEstacion,
+                        soloTIActual: selectedStation.soloTI,
                       })
                   : undefined
               }

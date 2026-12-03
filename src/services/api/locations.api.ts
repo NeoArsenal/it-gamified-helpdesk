@@ -1,20 +1,25 @@
 import { BASE_URL, apiClientFetch as fetch, safeJsonResponse } from './http';
 import { Ubicacion, CreateUbicacionDTO, UpdateUbicacionDTO } from '@/types';
 
-export const getUbicacionesSedes = async (): Promise<string[]> => {
-  const res = await fetch(`${BASE_URL}/ubicaciones/sedes`);
+export const getUbicacionesSedes = async (soloPublicas = false): Promise<string[]> => {
+  const qs = soloPublicas ? '?soloPublicas=true' : '';
+  const res = await fetch(`${BASE_URL}/ubicaciones/sedes${qs}`);
   if (!res.ok) throw new Error('Error al obtener sedes');
   return res.json();
 };
 
-export const getUbicacionesDepartamentos = async (sede: string): Promise<string[]> => {
-  const res = await fetch(`${BASE_URL}/ubicaciones/departamentos?sede=${encodeURIComponent(sede)}`);
+export const getUbicacionesDepartamentos = async (sede: string, soloPublicas = false): Promise<string[]> => {
+  const qs = new URLSearchParams({ sede });
+  if (soloPublicas) qs.append('soloPublicas', 'true');
+  const res = await fetch(`${BASE_URL}/ubicaciones/departamentos?${qs.toString()}`);
   if (!res.ok) throw new Error('Error al obtener departamentos');
   return res.json();
 };
 
-export const getUbicacionesAreas = async (sede: string, departamento: string): Promise<string[]> => {
-  const res = await fetch(`${BASE_URL}/ubicaciones/areas?sede=${encodeURIComponent(sede)}&departamento=${encodeURIComponent(departamento)}`);
+export const getUbicacionesAreas = async (sede: string, departamento: string, soloPublicas = false): Promise<string[]> => {
+  const qs = new URLSearchParams({ sede, departamento });
+  if (soloPublicas) qs.append('soloPublicas', 'true');
+  const res = await fetch(`${BASE_URL}/ubicaciones/areas?${qs.toString()}`);
   if (!res.ok) throw new Error('Error al obtener areas');
   return res.json();
 };
@@ -56,6 +61,7 @@ export const renombrarGrupoUbicaciones = async (data: {
   nuevoDepartamento?: string;
   nuevaEstacion?: string;
   nuevoCodigoEstacion?: string;
+  nuevoSoloTI?: boolean;
 }): Promise<{
   success: boolean;
   ubicacionesActualizadas: number;

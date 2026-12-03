@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Monitor, KeyRound, Plus, Globe, Mail, User, Eye, EyeOff, Copy, Check,
-  Edit3, Trash2, Unlink, Phone, Laptop, Building2, Layers, MapPin, ShieldCheck, Wrench
+  Edit3, Trash2, Unlink, Phone, Laptop, Building2, Layers, MapPin, ShieldCheck, Wrench, Lock
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { EstacionSesion } from '@/types';
@@ -96,6 +96,14 @@ export function StationDetailPanel({
               <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate">
                 {station.estacion}
               </h2>
+              {station.soloTI && (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-900 text-amber-300 border border-slate-700"
+                  title="Esta estación solo es visible para TI y está oculta en el Portal de Tickets"
+                >
+                  <Lock className="w-2.5 h-2.5" /> Solo TI
+                </span>
+              )}
             </div>
           </div>
 

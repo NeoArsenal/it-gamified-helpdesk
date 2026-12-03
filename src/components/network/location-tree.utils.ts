@@ -8,6 +8,7 @@ export interface StationNode {
   estacion: string;
   codigoEstacion?: string | null;
   ubicacionId?: string;
+  soloTI?: boolean;
   activos: any[];
   sesiones: EstacionSesion[];
 }
@@ -70,7 +71,7 @@ export function buildLocationTree(
     localRaw: string | null | undefined,
     deptoRaw: string | null | undefined,
     estacionRaw: string | null | undefined,
-    meta?: { ubicacionId?: string; codigoEstacion?: string | null }
+    meta?: { ubicacionId?: string; codigoEstacion?: string | null; soloTI?: boolean }
   ): StationNode => {
     const sede = norm(sedeRaw, 'Sin Sede');
     const local = norm(localRaw, 'Principal');
@@ -88,6 +89,7 @@ export function buildLocationTree(
         estacion,
         codigoEstacion: meta?.codigoEstacion ?? null,
         ubicacionId: meta?.ubicacionId,
+        soloTI: meta?.soloTI ?? false,
         activos: [],
         sesiones: [],
       };
@@ -95,6 +97,7 @@ export function buildLocationTree(
     } else {
       if (meta?.ubicacionId && !node.ubicacionId) node.ubicacionId = meta.ubicacionId;
       if (meta?.codigoEstacion && !node.codigoEstacion) node.codigoEstacion = meta.codigoEstacion;
+      if (meta?.soloTI !== undefined) node.soloTI = meta.soloTI;
     }
     return node;
   };
@@ -105,6 +108,7 @@ export function buildLocationTree(
     ensureStation(u.sede, u.local || 'Principal', u.departamento || 'General', u.area || 'Estación General', {
       ubicacionId: u.id,
       codigoEstacion: u.codigoEstacion,
+      soloTI: !!u.soloTI,
     });
   }
 
