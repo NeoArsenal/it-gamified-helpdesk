@@ -198,7 +198,8 @@ export function AssetTable({
                 <span className="truncate">
                   {filterEstado === 'TODOS' && 'Todos los Estados'}
                   {filterEstado === 'OPERATIVO' && '🟢 Operativos'}
-                  {filterEstado === 'REPARACION' && '🟡 En Taller'}
+                  {filterEstado === 'REPARACION' && '🟡 En Sistemas'}
+                  {filterEstado === 'TALLER_EXTERNO' && '🟠 Taller Externo'}
                   {filterEstado === 'BAJA' && '🔴 Bajas'}
                   {filterEstado === 'RESCATADO' && '♻️ Rescatados'}
                 </span>
@@ -210,7 +211,8 @@ export function AssetTable({
                   {[
                     { id: 'TODOS', label: 'Todos los Estados' },
                     { id: 'OPERATIVO', label: '🟢 Solo Operativos' },
-                    { id: 'REPARACION', label: '🟡 En Taller' },
+                    { id: 'REPARACION', label: '🟡 En Área de Sistemas' },
+                    { id: 'TALLER_EXTERNO', label: '🟠 En Taller Externo' },
                     { id: 'BAJA', label: '🔴 Chatarra / Baja' },
                     { id: 'RESCATADO', label: '♻️ Rescatados' },
                   ].map((opt, idx) => (
@@ -281,7 +283,7 @@ export function AssetTable({
           </thead>
           <tbody className="divide-y divide-slate-100 text-xs">
             {filteredActivos.map(activo => {
-              const isReparacion = activo.estado === 'REPARACION';
+              const isReparacion = activo.estado === 'REPARACION' || activo.estado === 'TALLER_EXTERNO';
               const isOperativo = activo.estado === 'OPERATIVO' || !activo.estado;
 
               return (
@@ -372,11 +374,15 @@ export function AssetTable({
 
                   {/* Responsable / Custodio Actual */}
                   <td className="py-3.5 px-4 text-slate-600">
-                    {activo.estado === 'REPARACION' ? (
+                    {activo.estado === 'REPARACION' || activo.estado === 'TALLER_EXTERNO' ? (
                       <div className="flex flex-col gap-0.5">
-                        <div className="inline-flex items-center gap-1.5 font-bold text-amber-700 text-xs">
-                          <Wrench className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          <span>Taller TI</span>
+                        <div className={`inline-flex items-center gap-1.5 font-bold text-xs ${
+                          activo.estado === 'TALLER_EXTERNO' ? 'text-orange-700' : 'text-amber-700'
+                        }`}>
+                          <Wrench className={`w-3.5 h-3.5 shrink-0 ${
+                            activo.estado === 'TALLER_EXTERNO' ? 'text-orange-600' : 'text-amber-600'
+                          }`} />
+                          <span>{activo.estado === 'TALLER_EXTERNO' ? 'Taller Externo' : 'Área Sistemas'}</span>
                         </div>
                         {activo.responsable && (
                           <span 
@@ -468,16 +474,35 @@ export function AssetTable({
                         </button>
                       )}
 
-                      {/* Botón Reportar Falla o Cambiar Estado */}
+                      {/* Botón Reportar Falla o Decidir Destino */}
                       {onCambiarEstado && (
                         <button
                           type="button"
                           onClick={() => onCambiarEstado(activo)}
-                          className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg text-xs font-bold transition-all flex items-center gap-1 active:scale-95 cursor-pointer"
-                          title="Reportar falla o cambiar estado"
+                          className={cn(
+                            "px-2 py-1 border rounded-lg text-xs font-bold transition-all flex items-center gap-1 active:scale-95 cursor-pointer",
+                            activo.estado === 'TALLER_EXTERNO'
+                              ? "bg-orange-50 hover:bg-orange-100 text-orange-700 border-orange-200"
+                              : "bg-amber-50 hover:bg-amber-100 text-amber-700 border-amber-200"
+                          )}
+                          title={
+                            isOperativo
+                              ? "Reportar falla y llevar al Área de Sistemas"
+                              : activo.estado === 'REPARACION'
+                              ? "Decidir destino técnico (Taller Externo, Chatarra o Listo)"
+                              : "Actualizar estado del equipo"
+                          }
                         >
-                          <Wrench className="w-3 h-3 text-amber-600" />
-                          <span>Falla / Taller</span>
+                          <Wrench className={cn("w-3 h-3", activo.estado === 'TALLER_EXTERNO' ? "text-orange-600" : "text-amber-600")} />
+                          <span>
+                            {isOperativo
+                              ? 'Falla / Sistemas'
+                              : activo.estado === 'REPARACION'
+                              ? 'Decidir Destino'
+                              : activo.estado === 'TALLER_EXTERNO'
+                              ? 'Retorno Taller'
+                              : 'Cambiar Estado'}
+                          </span>
                         </button>
                       )}
 
@@ -534,7 +559,7 @@ export function AssetTable({
       {/* 2. VISTA MÓVIL: Tarjetas Colapsables y Nítidas (Vista compacta + expandible al tocar) */}
       <div className="block md:hidden space-y-3">
         {filteredActivos.map(activo => {
-          const isReparacion = activo.estado === 'REPARACION';
+          const isReparacion = activo.estado === 'REPARACION' || activo.estado === 'TALLER_EXTERNO';
           const isBaja = activo.estado === 'BAJA';
           const isExpanded = expandedAssetId === activo.id;
 
@@ -622,10 +647,14 @@ export function AssetTable({
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="truncate">
                       <span className="text-slate-500">Custodio:</span>{' '}
-                      {activo.estado === 'REPARACION' ? (
-                        <span className="inline-flex items-center gap-1 font-bold text-amber-700">
-                          <Wrench className="w-3 h-3 text-amber-600 shrink-0" />
-                          Taller TI
+                      {activo.estado === 'REPARACION' || activo.estado === 'TALLER_EXTERNO' ? (
+                        <span className={`inline-flex items-center gap-1 font-bold ${
+                          activo.estado === 'TALLER_EXTERNO' ? 'text-orange-700' : 'text-amber-700'
+                        }`}>
+                          <Wrench className={`w-3 h-3 shrink-0 ${
+                            activo.estado === 'TALLER_EXTERNO' ? 'text-orange-600' : 'text-amber-600'
+                          }`} />
+                          {activo.estado === 'TALLER_EXTERNO' ? 'Taller Externo' : 'Área Sistemas'}
                           {activo.responsable && (
                             <span className="font-normal text-slate-400 text-[11px] ml-1">
                               (Último: {activo.responsable})
@@ -760,7 +789,13 @@ export function AssetTable({
                           )}
                         >
                           <Wrench className="w-3.5 h-3.5 shrink-0" />
-                          <span>{isReparacion ? "Estado / Taller" : "Estado / Falla"}</span>
+                          <span>
+                            {activo.estado === 'REPARACION'
+                              ? 'Decidir Destino'
+                              : activo.estado === 'TALLER_EXTERNO'
+                              ? 'Retorno Taller'
+                              : 'Falla / Sistemas'}
+                          </span>
                         </button>
                       )}
 

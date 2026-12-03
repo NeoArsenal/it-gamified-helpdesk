@@ -67,7 +67,7 @@ export function AnalyticsView({ userId }: { userId?: string }) {
   }, [activos, selectedSede]);
 
   const countActivosOperativos = activosFiltrados.filter(a => a.estado === 'OPERATIVO' || !a.estado).length;
-  const countActivosTaller = activosFiltrados.filter(a => a.estado === 'REPARACION').length;
+  const countActivosTaller = activosFiltrados.filter(a => a.estado === 'REPARACION' || a.estado === 'TALLER_EXTERNO').length;
 
   const exportPDF = async () => {
     try {

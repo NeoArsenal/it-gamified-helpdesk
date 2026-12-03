@@ -1,6 +1,6 @@
 import React from 'react';
 import { 
-  Wrench, Trash2, Recycle, QrCode, MapPin, Check, CheckCircle2 
+  Wrench, Trash2, Recycle, QrCode, MapPin, Check, CheckCircle2, Building2
 } from 'lucide-react';
 import { getDeviceIcon } from './inventory.utils';
 
@@ -9,6 +9,7 @@ interface AssetWorkshopBoardProps {
   isRescatando: string | null;
   onVerQr: (activo: any) => void;
   onMarcarReparado: (activo: any) => void;
+  onCambiarEstado?: (activo: any) => void;
   onDeclararChatarra: (activo: any) => void;
   onEliminar: (id: string, codigo: string) => void;
   onRescatar: (id: string, codigo: string) => void;
@@ -19,18 +20,19 @@ export function AssetWorkshopBoard({
   isRescatando,
   onVerQr,
   onMarcarReparado,
+  onCambiarEstado,
   onDeclararChatarra,
   onEliminar,
   onRescatar,
 }: AssetWorkshopBoardProps) {
-  const equiposReparacion = activos.filter(a => a.estado === 'REPARACION');
+  const equiposReparacion = activos.filter(a => a.estado === 'REPARACION' || a.estado === 'TALLER_EXTERNO');
   const equiposBaja = activos.filter(a => a.estado === 'BAJA');
   const equiposRescatados = activos.filter(a => a.estado === 'RESCATADO');
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-5 animate-in fade-in">
       
-      {/* Caja 1: En Reparación */}
+      {/* Caja 1: En Área de Sistemas / Taller Externo */}
       <div className="bg-amber-50/40 rounded-2xl border border-amber-200/70 shadow-xs flex flex-col min-h-[380px] overflow-hidden">
         <div className="p-4 border-b border-amber-200/60 bg-amber-100/30 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -38,8 +40,8 @@ export function AssetWorkshopBoard({
               <Wrench className="w-4 h-4 text-amber-600" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-800 text-sm">En Reparación</h3>
-              <p className="text-[10px] text-slate-400">Equipos en diagnóstico y mantenimiento</p>
+              <h3 className="font-bold text-slate-800 text-sm">Área de Sistemas / Taller</h3>
+              <p className="text-[10px] text-slate-400">Revisión interna y derivados a taller externo</p>
             </div>
           </div>
           <span className="bg-amber-200/70 text-amber-800 text-xs font-black px-2.5 py-0.5 rounded-full">
@@ -48,7 +50,9 @@ export function AssetWorkshopBoard({
         </div>
 
         <div className="p-3.5 space-y-3 flex-1 overflow-y-auto max-h-[500px] custom-scrollbar">
-          {equiposReparacion.map(a => (
+          {equiposReparacion.map(a => {
+            const isExterno = a.estado === 'TALLER_EXTERNO';
+            return (
             <div key={a.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs hover:shadow-md transition-all space-y-2.5 group">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5">
@@ -56,9 +60,18 @@ export function AssetWorkshopBoard({
                     {getDeviceIcon(a.tipo)}
                   </div>
                   <div>
-                    <span className="text-xs font-mono font-bold text-slate-900 bg-slate-100 px-1.5 py-0.5 rounded">
-                      {a.codigo}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-mono font-bold text-slate-900 bg-slate-100 px-1.5 py-0.5 rounded">
+                        {a.codigo}
+                      </span>
+                      <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full border ${
+                        isExterno
+                          ? 'bg-orange-50 text-orange-700 border-orange-200'
+                          : 'bg-amber-50 text-amber-700 border-amber-200'
+                      }`}>
+                        {isExterno ? 'Taller Externo' : 'En Sistemas'}
+                      </span>
+                    </div>
                     <p className="text-[11px] text-slate-500 mt-0.5">{a.tipo} {a.modelo ? `· ${a.modelo}` : ''}</p>
                   </div>
                 </div>
@@ -81,14 +94,25 @@ export function AssetWorkshopBoard({
                 <span>{a.sede || 'Sin sede'} {a.departamento ? `- ${a.departamento}` : ''}</span>
               </div>
 
-              <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
+              <div className="flex items-center gap-1.5 pt-1 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => onMarcarReparado(a)}
-                  className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
+                  className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1 shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
-                  <Check className="w-3.5 h-3.5" /> Marcar Reparado
+                  <Check className="w-3.5 h-3.5" /> Reparado
                 </button>
+                {onCambiarEstado && (
+                  <button
+                    type="button"
+                    onClick={() => onCambiarEstado(a)}
+                    className="py-2 px-2.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded-lg text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                    title={isExterno ? 'Actualizar estado de taller externo' : 'Derivar a Taller Externo o decidir destino'}
+                  >
+                    <Building2 className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{isExterno ? 'Gestionar' : 'A Taller'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onDeclararChatarra(a)}
@@ -99,7 +123,7 @@ export function AssetWorkshopBoard({
                 </button>
               </div>
             </div>
-          ))}
+          );})}
 
           {equiposReparacion.length === 0 && (
             <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-center p-6 border-2 border-dashed border-amber-200/80 rounded-xl bg-white/50">

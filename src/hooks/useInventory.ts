@@ -136,7 +136,7 @@ export function useInventory({ userId, onActivoRescatado }: UseInventoryProps = 
   // Métricas
   const totalActivos = activos.length;
   const countOperativos = activos.filter((a) => a.estado === 'OPERATIVO' || !a.estado).length;
-  const countReparacion = activos.filter((a) => a.estado === 'REPARACION').length;
+  const countReparacion = activos.filter((a) => a.estado === 'REPARACION' || a.estado === 'TALLER_EXTERNO').length;
   const countBaja = activos.filter((a) => a.estado === 'BAJA').length;
   const countRescatados = activos.filter((a) => a.estado === 'RESCATADO').length;
   const pctOperatividad = totalActivos > 0 ? Math.round((countOperativos / totalActivos) * 100) : 100;

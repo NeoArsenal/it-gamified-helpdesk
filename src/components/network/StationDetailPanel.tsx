@@ -262,9 +262,11 @@ export function StationDetailPanel({
                       </td>
                       <td className="py-3 px-3">
                         <div className="flex flex-col gap-1">
-                          {a.estado === 'REPARACION' ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700">
-                              <Wrench className="w-3 h-3" /> Taller TI
+                          {a.estado === 'REPARACION' || a.estado === 'TALLER_EXTERNO' ? (
+                            <span className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                              a.estado === 'TALLER_EXTERNO' ? 'text-orange-700' : 'text-amber-700'
+                            }`}>
+                              <Wrench className="w-3 h-3" /> {a.estado === 'TALLER_EXTERNO' ? 'Taller Externo' : 'Área Sistemas'}
                             </span>
                           ) : (
                             <span className="text-[11px] font-semibold text-slate-700 truncate max-w-[130px]">

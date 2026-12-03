@@ -104,7 +104,7 @@ export function AssetReportModal({
   // Métricas del Reporte
   const totalFiltrados = filteredReportActivos.length;
   const countOperativos = filteredReportActivos.filter(a => a.estado === 'OPERATIVO' || !a.estado).length;
-  const countTaller = filteredReportActivos.filter(a => a.estado === 'REPARACION').length;
+  const countTaller = filteredReportActivos.filter(a => a.estado === 'REPARACION' || a.estado === 'TALLER_EXTERNO').length;
   const countBajas = filteredReportActivos.filter(a => a.estado === 'BAJA').length;
   const countConFecha = filteredReportActivos.filter(a => !!a.fechaIngreso).length;
   const countSinFecha = totalFiltrados - countConFecha;
@@ -425,7 +425,8 @@ export function AssetReportModal({
             >
               <option value="TODOS">Todos los estados</option>
               <option value="OPERATIVO">🟢 Solo Operativos</option>
-              <option value="REPARACION">🟡 En Taller</option>
+              <option value="REPARACION">🟡 En Área de Sistemas</option>
+              <option value="TALLER_EXTERNO">🟠 En Taller Externo</option>
               <option value="BAJA">🔴 Bajas / Chatarra</option>
               <option value="RESCATADO">♻️ Rescatados</option>
             </select>
@@ -611,9 +612,11 @@ export function AssetReportModal({
                             <span className="text-[10px] text-slate-400 block">{a.departamento || a.ubicacion || 'General'}</span>
                           </td>
                           <td className="py-2 px-2 text-slate-700">
-                            {a.estado === 'REPARACION' ? (
+                            {a.estado === 'REPARACION' || a.estado === 'TALLER_EXTERNO' ? (
                               <div>
-                                <span className="font-bold text-amber-800 block text-[10px]">Taller TI</span>
+                                <span className={`font-bold block text-[10px] ${a.estado === 'TALLER_EXTERNO' ? 'text-orange-800' : 'text-amber-800'}`}>
+                                  {a.estado === 'TALLER_EXTERNO' ? 'Taller Externo' : 'Área Sistemas'}
+                                </span>
                                 {a.responsable && <span className="text-[9px] text-slate-400 block">(Último: {a.responsable})</span>}
                               </div>
                             ) : a.estado === 'BAJA' ? (
@@ -631,11 +634,13 @@ export function AssetReportModal({
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                 : a.estado === 'REPARACION'
                                 ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : a.estado === 'TALLER_EXTERNO'
+                                ? 'bg-orange-50 text-orange-700 border border-orange-200'
                                 : a.estado === 'BAJA'
                                 ? 'bg-rose-50 text-rose-700 border border-rose-200'
                                 : 'bg-slate-100 text-slate-700 border border-slate-200'
                             }`}>
-                              {a.estado || 'OPERATIVO'}
+                              {a.estado === 'REPARACION' ? 'EN SISTEMAS' : a.estado === 'TALLER_EXTERNO' ? 'TALLER EXTERNO' : (a.estado || 'OPERATIVO')}
                             </span>
                           </td>
                           <td className="py-2 px-2 font-mono text-center whitespace-nowrap">

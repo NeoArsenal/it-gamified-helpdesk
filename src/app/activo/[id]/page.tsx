@@ -120,7 +120,14 @@ export default function ActivoMobileView() {
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800 border border-amber-300">
             <Wrench className="w-3.5 h-3.5 text-amber-600" />
-            EN TALLER
+            EN SISTEMAS
+          </span>
+        );
+      case 'TALLER_EXTERNO':
+        return (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-orange-100 text-orange-800 border border-orange-300">
+            <Wrench className="w-3.5 h-3.5 text-orange-600" />
+            TALLER EXTERNO
           </span>
         );
       case 'DISPONIBLE':
@@ -504,7 +511,8 @@ export default function ActivoMobileView() {
                   className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs font-bold text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="OPERATIVO">🟢 OPERATIVO (Listo en Estación)</option>
-                  <option value="REPARACION">🟡 EN TALLER / MANTENIMIENTO</option>
+                  <option value="REPARACION">🟡 EN ÁREA DE SISTEMAS (Revisión)</option>
+                  <option value="TALLER_EXTERNO">🟠 EN TALLER EXTERNO (Proveedor)</option>
                   <option value="DISPONIBLE">📦 EN ALMACÉN TI (Disponible)</option>
                   <option value="BAJA">🔴 BAJA / CHATARRA</option>
                 </select>

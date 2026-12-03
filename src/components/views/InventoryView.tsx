@@ -495,6 +495,7 @@ export function InventoryView({ userId, onActivoRescatado }: InventoryViewProps)
           isRescatando={isRescatando}
           onVerQr={setQrModalActivo}
           onMarcarReparado={handleMarcarReparado}
+          onCambiarEstado={handleAbrirCambiarEstado}
           onDeclararChatarra={handleDeclararChatarra}
           onEliminar={handleEliminar}
           onRescatar={handleRescatar}
